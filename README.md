@@ -4,3 +4,4 @@ In-game mods for TEKKEN 8 on PC, built on [UE4SS](https://github.com/UE4SS-RE/RE
 
 | Mod | What it does |
 | --- | --- |
+| [ReplayDrill](ReplayDrill/) | Finds breakable throws and escapable strings in a replay, then loads them on the practice dummy |
