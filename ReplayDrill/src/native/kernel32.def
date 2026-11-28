@@ -1,0 +1,19 @@
+LIBRARY kernel32.dll
+EXPORTS
+GetModuleHandleW
+GetCurrentProcess
+ReadProcessMemory
+WriteProcessMemory
+VirtualQuery
+CreateThread
+Sleep
+CreateFileW
+WriteFile
+ReadFile
+CloseHandle
+MoveFileExW
+DeleteFileW
+GetProcessHeap
+HeapAlloc
+HeapFree
+GetTickCount64
