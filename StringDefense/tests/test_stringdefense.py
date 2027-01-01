@@ -343,6 +343,20 @@ class Solve(unittest.TestCase):
             (1, "b+2,3,4", "low parry hit 2"), (2, "b+2", "block"), (2, "d+1+2", ""), (3, "slot 3", "")])
         self.assertIn("no attacks", solved[3].note)
 
+    def test_tells_crouching_and_rising_moves_from_standing_ones(self):
+        moves = {name: move(None, "m", 12, situation=where, inputs=[text]) for name, where, text in (
+            ("FC.1", "FC", "1"), ("ws.1", "ws", "1"), ("1", "standing", "1"), ("d+1", "standing", "d+1"))}
+
+        def first(*events):
+            return recognise.Recogniser(moves).moves_in(events)[0].move_id
+
+        self.assertEqual(first(("d", ".", 11), ("d", "1", 3)), "FC.1")
+        self.assertEqual(first(("d", ".", 10), ("d", "1", 3)), "d+1")
+        self.assertEqual(first(("d", ".", 11), ("n", ".", 6), ("n", "1", 3)), "ws.1")
+        self.assertEqual(first(("d", ".", 11), ("n", ".", 7), ("n", "1", 3)), "1")
+        self.assertEqual(first(("d", ".", 6), ("n", ".", 1), ("n", "1", 3)), "ws.1")
+        self.assertEqual(first(("d", ".", 5), ("n", ".", 1), ("n", "1", 3)), "1")
+
     def test_crouching_moves_are_pressed_while_holding_down(self):
         events = notation.string_events([("1", None)], "FC")
         self.assertEqual([e[:2] for e in events[1:3]], [("d", "."), ("d", "1")])

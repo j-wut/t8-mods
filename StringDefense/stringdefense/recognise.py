@@ -3,8 +3,10 @@ from dataclasses import dataclass
 
 from . import notation
 
-CROUCH = 15         # frames of holding down that count as crouching
-RISE = 12           # a while-standing move comes this soon after that
+# Crouch timing from https://wavu.wiki/t/Crouch
+HALF_CROUCH = 6     # frames of holding down before while-standing moves work
+FULL_CROUCH = 11    # frames of holding down before full crouch moves work
+RISE = 6            # how long they work after full crouch, less after half
 SIDESTEP = 30       # a sidestep move comes this soon after the tap
 CHORD = 2           # buttons this close together are one press
 MOTION = 30         # frames for the directions of f,F and the like
@@ -105,11 +107,13 @@ class Recogniser:
             if direction not in DOWN:
                 break
             crouched += min(end, before) - start
-        if crouched >= CROUCH:
+        if crouched >= FULL_CROUCH:
             situations.insert(0, "FC")
         elif press.direction == "n" and press.run:
             direction, start, end = runs[press.run - 1]
-            if direction in DOWN and end - start >= CROUCH and before - end <= RISE:
+            crouched = end - start
+            if direction in DOWN and crouched >= HALF_CROUCH \
+                    and before - end <= min(RISE, crouched - HALF_CROUCH + 1):
                 situations.insert(0, "ws")
             elif direction in ("u", "d") and end - start < HELD and 3 <= before - end <= SIDESTEP:
                 situations.insert(0, "SS")
