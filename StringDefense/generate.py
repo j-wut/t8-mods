@@ -56,13 +56,13 @@ def draw(candidates, weights, count, rng):
     return drawn
 
 
-def record(moves, analyzer, verdict):
+def record(moves, analyzer, verdict, crouch_dash=False):
     """The inputs for a verdict's move. Raises NotationError if they can't be made."""
     chain = [moves[m] for m in analyzer.chain(verdict.move_id)]
     if any(m["conditions"] for m in chain):
         raise notation.NotationError("needs heat, rage or a special position")
     steps = [(",".join(i.strip(",") for i in m["inputs"]), m["window"]) for m in chain]
-    events = notation.string_events(steps, chain[0]["situation"])
+    events = notation.string_events(steps, chain[0]["situation"], crouch_dash)
     answer = verdict.answers[0]
     # OpenDojo shows at most 32 characters of a recording's name.
     label = f"{verdict.move_id}: {answer.kind} {answer.hit}"
@@ -77,6 +77,7 @@ def build_drills(data, settings, count, rng=random):
     """
     moves = data["moves"]
     analyzer = Analyzer(moves, settings)
+    crouch_dash = data.get("slug") in notation.CROUCH_DASH
     strings, lows, skipped = [], [], []
     for found, verdicts in ((strings, analyzer.strings()), (lows, analyzer.reactable_lows())):
         for verdict in verdicts:
@@ -84,7 +85,7 @@ def build_drills(data, settings, count, rng=random):
                 skipped.append((verdict.move_id, verdict.reason))
                 continue
             try:
-                found.append((record(moves, analyzer, verdict), verdict))
+                found.append((record(moves, analyzer, verdict, crouch_dash), verdict))
             except notation.NotationError as err:
                 skipped.append((verdict.move_id, str(err)))
 

@@ -218,7 +218,7 @@ class Notation(unittest.TestCase):
 
     def test_motion_and_setup(self):
         events = notation.string_events([("f,F+2", None)], "ws")
-        self.assertEqual(events[1:6], [("d", ".", 25), ("n", ".", 2), ("f", ".", 2),
+        self.assertEqual(events[1:5], [("d", ".", 6), ("f", ".", 2),
                                        ("n", ".", 2), ("f", "2", 2)])
 
     def test_unknown_input_is_refused(self):
@@ -359,7 +359,21 @@ class Solve(unittest.TestCase):
 
     def test_crouching_moves_are_pressed_while_holding_down(self):
         events = notation.string_events([("1", None)], "FC")
-        self.assertEqual([e[:2] for e in events[1:3]], [("d", "."), ("d", "1")])
+        self.assertEqual(events[1:3], [("d", ".", 11), ("d", "1", 2)])
+        events = notation.string_events([("1", None)], "ws")
+        self.assertEqual(events[1:3], [("d", ".", 6), ("n", "1", 2)])
+        # With a crouch dash the button comes one frame sooner.
+        events = notation.string_events([("1", None)], "ws", crouch_dash=True)
+        self.assertEqual([e[:2] for e in events[1:7]], [
+            ("f", "."), ("n", "."), ("d", "."), ("df", "."), ("f", "."), ("b", "1")])
+        self.assertEqual(sum(e[2] for e in events[1:6]), 5)
+        moves = {name: move(None, "m", 12, situation=where, inputs=[text]) for name, where, text in (
+            ("ws.1", "ws", "1"), ("b+1", "standing", "b+1"), ("CD.1", "standing", "f,n,d,df+1"))}
+        read = recognise.Recogniser(moves)
+        self.assertEqual(read.moves_in(events)[0].move_id, "ws.1")
+        self.assertEqual(read.moves_in([("n", ".", 9), ("b", "1", 3)])[0].move_id, "b+1")
+        ewgf = notation.string_events([("f,n,d,df+1", None)])
+        self.assertEqual(read.moves_in(ewgf)[0].move_id, "CD.1")
 
 
 class Autoload(unittest.TestCase):

@@ -3,10 +3,7 @@ from dataclasses import dataclass
 
 from . import notation
 
-# Crouch timing from https://wavu.wiki/t/Crouch
-HALF_CROUCH = 6     # frames of holding down before while-standing moves work
-FULL_CROUCH = 11    # frames of holding down before full crouch moves work
-RISE = 6            # how long they work after full crouch, less after half
+RISE = 6            # frames a while-standing move works after full crouch, less after half
 SIDESTEP = 30       # a sidestep move comes this soon after the tap
 CHORD = 2           # buttons this close together are one press
 MOTION = 30         # frames for the directions of f,F and the like
@@ -107,13 +104,15 @@ class Recogniser:
             if direction not in DOWN:
                 break
             crouched += min(end, before) - start
-        if crouched >= FULL_CROUCH:
+        if crouched >= notation.FULL_CROUCH:
             situations.insert(0, "FC")
+        elif press.direction in ("n", "b") and self._dashed(runs, press):
+            situations.insert(0, "ws")
         elif press.direction == "n" and press.run:
             direction, start, end = runs[press.run - 1]
             crouched = end - start
-            if direction in DOWN and crouched >= HALF_CROUCH \
-                    and before - end <= min(RISE, crouched - HALF_CROUCH + 1):
+            if direction in DOWN and crouched >= notation.HALF_CROUCH \
+                    and before - end <= min(RISE, crouched - notation.HALF_CROUCH + 1):
                 situations.insert(0, "ws")
             elif direction in ("u", "d") and end - start < HELD and 3 <= before - end <= SIDESTEP:
                 situations.insert(0, "SS")
@@ -131,9 +130,19 @@ class Recogniser:
                     held = run[2] - press.time >= HELD
                     matches.sort(key=lambda m: m[1][-1][2] != held)
                     return matches[0][0], matches[0][2]
-                if situation != "FC":
+                if situation not in ("FC", "ws"):
                     break       # only crouching lets a plain button ignore the direction
         return None, 0
+
+    def _dashed(self, runs, press):
+        """True right after a crouch dash, f,n,d,df and maybe f or b."""
+        past = [r for r in runs[:press.run + 1] if press.time - r[1] <= MOTION]
+        motion = [direction for direction, _, _ in past]
+        if "df" not in motion:
+            return False
+        last = len(motion) - 1 - motion[::-1].index("df")
+        return (motion[:last + 1][-4:] == ["f", "n", "d", "df"]
+                and press.time - past[last][2] <= RISE and set(motion[last + 1:]) <= {"f", "b", "n"})
 
     def _matches(self, steps, presses, runs, index, loose):
         """How many presses an opener's input takes from here, or 0."""
@@ -142,7 +151,7 @@ class Recogniser:
         direction, buttons, _ = steps[first]
         if press.buttons != buttons:
             return 0
-        if press.direction != direction and not (loose and direction == "n" and press.direction in DOWN):
+        if press.direction != direction and not (loose and direction == "n" and press.direction in DOWN | {"b"}):
             return 0
         # Directions before the button, walking back through the stick.
         run = press.run - 1
