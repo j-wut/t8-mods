@@ -98,7 +98,7 @@ class Filter(unittest.TestCase):
         moves = {"db+4": move(None, "l", 20, rank=1),
                  "db+4,1": move("db+4", "h", 20, win(20, 20), 2, -14)}
         self.assertEqual(self.judge(moves, "db+4,1").reason, "starts with an unreactable low")
-        self.assertTrue(self.judge(moves, "db+4,1", react_frames=20).included)
+        self.assertTrue(self.judge(moves, "db+4,1", low_frames=20).included)
         moves["db+4"]["levels"] = ["sl"]    # a special low is blocked standing
         self.assertTrue(self.judge(moves, "db+4,1").included)
 
@@ -178,6 +178,26 @@ class Draw(unittest.TestCase):
         for name, share in (("a", 0.6), ("b", 0.3), ("c", 0.1)):
             self.assertAlmostEqual(first.count(name) / 5000, share, delta=0.03)
         self.assertEqual(sorted(generate.draw("abc", [6, 3, 1], 8, rng)), ["a", "b", "c"])
+
+    def test_every_drill_gets_a_reactable_low(self):
+        moves = {"1": move(None, "h", 10, rank=1)}
+        for n in range(20):
+            moves[f"1,{n}"] = move("1", "m", 20, win(10, 10), 2 + n, -15)
+        lows = {"db+4": move(None, "l", 25, rank=30, block=-37), "uf+3+4": move(None, "l", 29, rank=31),
+                "d+3": move(None, "l", 24, rank=3), "BT.d+4": move(None, "l", 29, rank=4, situation="BT")}
+
+        def kinds(moves, count):
+            drills, _ = generate.build_drills({"moves": moves}, Settings(), count, random.Random(3))
+            return [[v.move_id for _, v in d if v.answers[0].kind == "low"] for d in drills], \
+                [len(d) for d in drills]
+
+        with mock.patch.object(notation, "string_events", lambda *_: []):
+            self.assertEqual(kinds(moves, 16), ([[], []], [8, 8]))
+            found, sizes = kinds({**moves, **lows}, 16)
+            self.assertEqual((sorted(sum(found, [])), sizes), (["db+4", "uf+3+4"], [8, 8]))
+            self.assertEqual(kinds({**moves, **lows}, 8)[1], [8])
+            del lows["uf+3+4"]
+            self.assertEqual(kinds({**moves, **lows}, 24)[0], [["db+4"]] * 3)
 
     def test_unpublished_usage_is_estimated_from_the_order(self):
         moves = {"1": move(None, "h", 10, rank=1, share=0.05), "2": move(None, "h", 10, rank=2, share=0.02),

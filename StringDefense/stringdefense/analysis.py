@@ -18,6 +18,9 @@ class Settings:
     # 35 is deliberately strict: Law's b+2,3,d+4 has a 34 frame low ender and
     # still counts as half of a real 50/50.
     react_frames: int = 35
+    # A low at least this slow can be blocked on reaction when it starts an
+    # attack, with no other options to watch for. Snake edges are around 29.
+    low_frames: int = 25
     # A mid and a low whose earliest and latest arrival never come closer than
     # this can be blocked by timing alone (a fuzzy guard).
     fuzzy_margin: int = 4
@@ -40,7 +43,7 @@ class Settings:
 
 @dataclass
 class Answer:
-    kind: str       # parry, duck, interrupt, step, fuzzy, punish
+    kind: str       # parry, duck, interrupt, step, fuzzy, punish, low
     hit: int        # 1-based number of the hit it deals with
     text: str
     caveat: str = ""
@@ -188,7 +191,7 @@ class Analyzer:
             return no("has a throw or unblockable hit")
         # Nothing warns the defender before the opener, so a fast low one is a
         # guess by itself and the rest of the string does not matter.
-        if steps[0]["levels"][0] == "l" and (steps[0]["startup"] or 0) < self.settings.react_frames:
+        if steps[0]["levels"][0] == "l" and (steps[0]["startup"] or 0) < self.settings.low_frames:
             return no("starts with an unreactable low")
 
         answers, mixup = [], None
@@ -234,6 +237,20 @@ class Analyzer:
             return no("block only: no duck, parry, interrupt, step or punish")
         answers.sort(key=lambda a: not a.sure)   # guesses go last
         return Verdict(move_id, True, answers=answers)
+
+    def reactable_lows(self):
+        """Single lows with known usage that are slow enough to block on reaction."""
+        found = []
+        for move_id, move in self.moves.items():
+            if (move["parent"] or not move["rank"] or move["conditions"]
+                    or move["situation"] != "standing" or move["levels"] != ["l"]
+                    or (move["startup"] or 0) < self.settings.low_frames):
+                continue
+            text = f"reactable low ({move['startup']} frames), block low"
+            if move["block"] is not None and move["block"] <= -self.settings.punish_frames:
+                text += f" and punish ({move['block']} on block)"
+            found.append(Verdict(move_id, True, answers=[Answer("low", 1, text)]))
+        return found
 
     def strings(self):
         """Verdicts for every string with known usage, most used first."""

@@ -52,7 +52,7 @@ class Window:
         row = ttk.Frame(frame)
         row.grid(row=3, column=1, sticky="w", padx=8)
         ttk.Spinbox(row, textvariable=self.count, from_=1, to=200, width=6).pack(side="left")
-        ttk.Label(row, text="drawn at random by usage, 8 per drill").pack(side="left", padx=8)
+        ttk.Label(row, text="drawn at random by usage, 8 per drill with a reactable low").pack(side="left", padx=8)
         ttk.Checkbutton(frame, text="Download fresh data from djab.gg",
                         variable=self.refresh).grid(row=4, column=1, sticky="w", padx=8, pady=4)
         self.button = ttk.Button(frame, text="Generate", command=self.start)

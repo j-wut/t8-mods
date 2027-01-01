@@ -48,35 +48,59 @@ def draw(candidates, weights, count, rng):
     return drawn
 
 
-def build_recordings(data, settings, limit, rng=random):
-    """Returns ([(recording, verdict)], [(move id, why it was left out)])."""
+def record(moves, analyzer, verdict):
+    """The inputs for a verdict's move. Raises NotationError if they can't be made."""
+    chain = [moves[m] for m in analyzer.chain(verdict.move_id)]
+    if any(m["conditions"] for m in chain):
+        raise notation.NotationError("needs heat, rage or a special position")
+    steps = [(",".join(i.strip(",") for i in m["inputs"]), m["window"]) for m in chain]
+    events = notation.string_events(steps, chain[0]["situation"])
+    answer = verdict.answers[0]
+    # OpenDojo shows at most 32 characters of a recording's name.
+    label = f"{verdict.move_id}: {answer.kind} {answer.hit}"
+    return opendojo.Recording(label if len(label) <= 32 else verdict.move_id[:32], events)
+
+
+def build_drills(data, settings, count, rng=random):
+    """Draws the recordings for each drill file.
+
+    Returns ([[(recording, verdict)] per drill], [(move id, why it was left out)]).
+    Every drill gets one reactable low if the character has any.
+    """
     moves = data["moves"]
     analyzer = Analyzer(moves, settings)
-    usable, skipped = [], []
-    for verdict in analyzer.strings():
-        if not verdict.included:
-            skipped.append((verdict.move_id, verdict.reason))
-            continue
-        chain = [moves[m] for m in analyzer.chain(verdict.move_id)]
-        if any(m["conditions"] for m in chain):
-            skipped.append((verdict.move_id, "needs heat, rage or a special position"))
-            continue
-        try:
-            steps = [(",".join(i.strip(",") for i in m["inputs"]), m["window"]) for m in chain]
-            events = notation.string_events(steps, chain[0]["situation"])
-        except notation.NotationError as err:
-            skipped.append((verdict.move_id, str(err)))
-            continue
-        answer = verdict.answers[0]
-        # OpenDojo shows at most 32 characters of a recording's name.
-        label = f"{verdict.move_id}: {answer.kind} {answer.hit}"
-        name = label if len(label) <= 32 else verdict.move_id[:32]
-        usable.append((opendojo.Recording(name, events), verdict))
+    strings, lows, skipped = [], [], []
+    for found, verdicts in ((strings, analyzer.strings()), (lows, analyzer.reactable_lows())):
+        for verdict in verdicts:
+            if not verdict.included:
+                skipped.append((verdict.move_id, verdict.reason))
+                continue
+            try:
+                found.append((record(moves, analyzer, verdict), verdict))
+            except notation.NotationError as err:
+                skipped.append((verdict.move_id, str(err)))
+
     shares = usage_shares(moves)
-    picked = draw(usable, [shares[v.move_id][0] for _, v in usable], limit, rng)
-    drawn = {v.move_id for _, v in picked}
-    skipped += [(v.move_id, "not drawn this time") for _, v in usable if v.move_id not in drawn]
-    return picked, skipped
+
+    def pick(found, amount):
+        return draw(found, [shares[v.move_id][0] for _, v in found], amount, rng)
+
+    size = opendojo.MAX_RECORDINGS
+    wanted_lows = -(-count // size) if lows else 0    # one per drill
+    picked = pick(strings, count - wanted_lows)
+    per_drill = size - 1 if lows else size
+    drills = [picked[i:i + per_drill] for i in range(0, len(picked), per_drill)]
+    if lows:
+        drills = drills or [[]]
+        # A character with fewer reactable lows than drills repeats them.
+        chosen = []
+        while len(chosen) < len(drills):
+            chosen += pick(lows, len(drills) - len(chosen))
+        for drill, low in zip(drills, chosen):
+            drill.insert(rng.randrange(len(drill) + 1), low)
+    drawn = {v.move_id for drill in drills for _, v in drill}
+    skipped += [(v.move_id, "not drawn this time") for _, v in strings + lows if v.move_id not in drawn]
+    return drills, skipped
 
 
 def describe(verdict, shares):
@@ -87,10 +111,8 @@ def describe(verdict, shares):
     return f"{verdict.move_id} ({usage}): {' or '.join(parts)}{mixup}"
 
 
-def write_drills(data, picked, out_dir):
+def write_drills(data, groups, out_dir):
     paths, shares = [], usage_shares(data["moves"])
-    groups = [picked[i:i + opendojo.MAX_RECORDINGS]
-              for i in range(0, len(picked), opendojo.MAX_RECORDINGS)]
     for number, group in enumerate(groups, 1):
         title = f"{data['name']} string defense" + (f" {number}" if len(groups) > 1 else "")
         description = "\n".join(["Drawn at random, weighted by djab.gg usage"]
@@ -128,17 +150,20 @@ def generate(character, out, count, refresh=False, log=print, cache=HERE / "cach
     log(f"{data['name']}: using " + (f"saved data from {data['fetched']}" if cached
                                      else "freshly downloaded data"))
     settings = Settings(steppable=frozenset(load_steppable().get(slug, [])), **options)
-    picked, skipped = build_recordings(data, settings, count)
-    if not picked:
+    drills, skipped = build_drills(data, settings, count)
+    if not drills:
         log("  no strings passed the filter")
     shares = usage_shares(data["moves"])
-    for _, verdict in picked:
+    verdicts = [v for drill in drills for _, v in drill]
+    for verdict in verdicts:
         log("  " + describe(verdict, shares))
+    if drills and not any(a.kind == "low" for v in verdicts for a in v.answers):
+        log("  no reactable low added: this character has none the tool can use")
     if show_skipped:
         for move_id, reason in skipped:
             log(f"  left out {move_id}: {reason}")
     try:
-        for path in write_drills(data, picked, out):
+        for path in write_drills(data, drills, out):
             log(f"  wrote {path}")
     except OSError as err:
         log(f"{character}: couldn't save the drill: {err}")
@@ -155,11 +180,14 @@ def main(argv=None, fetch=djab.fetch_page):
     parser = argparse.ArgumentParser(description="Generate OpenDojo string defense drills.")
     parser.add_argument("characters", nargs="+", help="names as in djab.gg links, e.g. law devil-jin")
     parser.add_argument("--refresh", action="store_true", help="download fresh data instead of using the cache")
-    parser.add_argument("--count", type=int, default=8, help="strings per character, 8 per file (default 8)")
+    parser.add_argument("--count", type=int, default=8, help="moves per character, 8 per file (default 8)")
     parser.add_argument("--out", default=str(HERE / "drills"), help="output folder")
     parser.add_argument("--cache", default=str(HERE / "cache"), help="cache folder")
     parser.add_argument("--react-frames", type=int, default=defaults.react_frames,
-                        help="lows at least this slow count as reactable (default %(default)s)")
+                        help="inside a string, lows at least this slow count as reactable "
+                             "(default %(default)s)")
+    parser.add_argument("--low-frames", type=int, default=defaults.low_frames,
+                        help="the same for a low that starts an attack (default %(default)s)")
     parser.add_argument("--rare-ratio", type=float, default=defaults.rare_ratio,
                         help="ignore a follow-up used less than this share of the string when "
                              "picking counterplay, 0 ignores none (default %(default)s)")
@@ -175,7 +203,7 @@ def main(argv=None, fetch=djab.fetch_page):
             parser.error(f"not a character name: {character}")
     results = [generate(c, args.out, args.count, args.refresh, cache=args.cache,
                         show_skipped=args.show_skipped, fetch=fetch,
-                        react_frames=args.react_frames, rare_ratio=args.rare_ratio,
+                        react_frames=args.react_frames, low_frames=args.low_frames, rare_ratio=args.rare_ratio,
                         step_frames=args.step_frames)
                for c in args.characters]
     return 0 if all(results) else 1
