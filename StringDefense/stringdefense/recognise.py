@@ -6,6 +6,7 @@ from . import notation
 RISE = 6            # frames a while-standing move works after full crouch, less after half
 SIDESTEP = 30       # a sidestep move comes this soon after the tap
 CHORD = 2           # buttons this close together are one press
+DASH_GAP = 15       # the same for a crouch dash
 MOTION = 30         # frames for the directions of f,F and the like
 HELD = 8            # frames for a hopkick to count as UF instead of uf
 LATE = 10           # slack after the last cancel frame, still too early for a new move
@@ -49,8 +50,8 @@ def timeline(events):
 
 
 class Recogniser:
-    def __init__(self, moves):
-        self.moves = moves
+    def __init__(self, moves, crouch_dash=None):
+        self.moves, self.crouch_dash = moves, crouch_dash
         self.openers, self.children = [], {}
         for move_id, move in moves.items():
             if move["conditions"]:
@@ -95,7 +96,8 @@ class Recogniser:
     def _opener(self, presses, runs, index):
         press = presses[index]
         before = press.time
-        situations = ["standing"]
+        situations, shortest = ["standing"], 1
+        dash = self._dash(runs, press)
         crouched = 0
         past = runs[:press.run + 1]
         if press.direction not in DOWN | {"n"} and before - past[-1][1] <= 1:
@@ -106,8 +108,12 @@ class Recogniser:
             crouched += min(end, before) - start
         if crouched >= notation.HALF_CROUCH:
             situations.insert(0, "FC")
-        elif press.direction in ("n", "b") and self._dashed(runs, press):
-            situations.insert(0, "ws")
+        elif dash == "ws":
+            situations = ["ws"]
+        elif dash:
+            # A move of the dash itself. Only one written with its motion is
+            # known here, a plain f+2 would be the wrong one.
+            shortest = 3
         elif press.direction == "n" and press.run:
             direction, start, end = runs[press.run - 1]
             crouched = end - start
@@ -120,7 +126,7 @@ class Recogniser:
             for loose in (False, True):
                 matches = []
                 for move_id, where, steps in self.openers:
-                    if where != situation or (
+                    if where != situation or len(steps) < shortest or (
                             situation == "FC" and crouched < notation.crouch_frames(*steps[0][:2])):
                         continue
                     used = self._matches(steps, presses, runs, index, loose)
@@ -137,16 +143,19 @@ class Recogniser:
                     break       # only crouching lets a plain button ignore the direction
         return None, 0
 
-    def _dashed(self, runs, press):
-        """True right after a crouch dash, f,n,d,df or d,df,f, and maybe a f or b."""
-        past = [r for r in runs[:press.run + 1] if press.time - r[1] <= MOTION]
-        motion = [direction for direction, _, _ in past]
-        if "df" not in motion:
-            return False
-        last = len(motion) - 1 - motion[::-1].index("df")
-        quarter = motion[:last + 1][-2:] == ["d", "df"] and motion[last + 1:last + 2] == ["f"]
-        return ((quarter or motion[:last + 1][-4:] == ["f", "n", "d", "df"])
-                and press.time - past[last][2] <= RISE and set(motion[last + 1:]) <= {"f", "b", "n"})
+    def _dash(self, runs, press):
+        """The crouch dash right before a press: "ws" or "other" for its move."""
+        directions, run = [], press.run
+        while run >= 0 and len(directions) < 6 and press.time - runs[run][2] <= DASH_GAP:
+            directions.insert(0, runs[run][0])
+            run -= 1
+        motion = notation.dash_input(self.crouch_dash, press.buttons)
+        if motion:
+            ends = [motion, motion[:-1] + ["n"]] if motion[-1] == "b" else [motion]
+            if any(directions[-len(end):] == end for end in ends):
+                return "ws"
+        quarter = any(m.startswith("d ") for m in (self.crouch_dash or {}).values())
+        return "other" if quarter and directions[-3:] == ["d", "df", "f"] else ""
 
     def _matches(self, steps, presses, runs, index, loose):
         """How many presses an opener's input takes from here, or 0."""
@@ -155,7 +164,7 @@ class Recogniser:
         direction, buttons, _ = steps[first]
         if press.buttons != buttons:
             return 0
-        if press.direction != direction and not (loose and direction == "n" and press.direction in DOWN | {"b"}):
+        if press.direction != direction and not (loose and direction == "n" and press.direction in DOWN | {"b", "f"}):
             return 0
         # Directions before the button, walking back through the stick.
         run = press.run - 1

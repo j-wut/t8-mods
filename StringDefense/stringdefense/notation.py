@@ -21,16 +21,32 @@ SETUPS = {
     "SS": [("u", ".", TAP), ("n", ".", 8)],
 }
 
-# Characters with a crouch dash and its input, from their pages on wavu.wiki.
-# Lili and Nina have a qcf step too, but theirs doesn't lead to while-standing
-# moves the same way: https://tekken.fandom.com/wiki/Crouch_Dash
-_FNDF = ("f", "n", "d", "df")
-_QCF = ("d", "df", "f")
+# How characters with a crouch dash get while-standing moves out of it, by
+# button. The last direction is pressed together with the button. From the
+# movelists on wavu.wiki, such as https://wavu.wiki/t/Nina_movelist, where ws4
+# is also CD.4 or qcf+4 for some. Buttons that aren't listed do a move of the
+# dash instead, or nothing, so those start from holding down.
+_FNDF = {"*": "f n d df f b"}       # https://wavu.wiki/t/Crouch
 CROUCH_DASH = {
     "armor-king": _FNDF, "bob": _FNDF, "devil-jin": _FNDF, "heihachi": _FNDF, "hwoarang": _FNDF,
-    "jin": _FNDF, "kazuya": _FNDF, "king": _FNDF, "reina": _FNDF,
-    "bryan": _QCF, "dragunov": _QCF, "feng": _QCF, "leo": _QCF, "paul": _QCF, "raven": _QCF,
+    "jin": _FNDF, "kazuya": _FNDF, "reina": _FNDF,
+    "king": {"*": "f n d df f"},
+    "nina": {"*": "d df f b"},
+    "bryan": {"1": "d df f", "2": "d df f b", "3": "d df f", "4": "d df f b"},
+    "dragunov": {"1+2": "d df f"},
+    "feng": {"3": "d df f", "4": "d df f"},
+    "leo": {"3": "d df f", "4": "d df f", "1+2": "d df f"},
+    "lili": {"4": "d df f"},
+    "paul": {"4": "d df f"},
+    "raven": {"3+4": "d df f"},
 }
+
+
+def dash_input(crouch_dash, buttons):
+    """The directions of a while-standing move out of a crouch dash, or None."""
+    dashes = crouch_dash or {}
+    motion = dashes.get(buttons) or dashes.get("*")
+    return motion.split() if motion else None
 
 
 def crouch_frames(direction, buttons):
@@ -41,15 +57,6 @@ def crouch_frames(direction, buttons):
     """
     generic = direction in ("u", "ub", "uf") or (direction == "n" and buttons in ("1", "2", "3", "4"))
     return HALF_CROUCH if generic else FULL_CROUCH
-
-
-def dash_events(motion):
-    """A crouch dash, one frame per direction, ending on forward.
-
-    It is the fastest way into a while-standing move. The button goes with the
-    back that follows, which keeps the dash's own moves from coming out.
-    """
-    return [(d, ".", 1) for d in motion] + ([] if motion[-1] == "f" else [("f", ".", 1)])
 
 
 _TOKEN = re.compile(r"(?:(?P<dir>[udfb]{1,2}|[UDFB]{1,2}|n)(?:\+|$))?(?P<btn>[1-4](?:\+[1-4])*)?")
@@ -78,14 +85,17 @@ def string_events(steps, situation="standing", crouch_dash=None):
 
     `steps` is a list of (inputs, window), where window is the site's cancel
     window for that step in frames from the start of the previous hit.
-    `crouch_dash` is the input of one to start while-standing moves with.
+    `crouch_dash` is the character's entry in CROUCH_DASH.
     """
     if situation not in SETUPS:
         raise NotationError(f"starts from {situation}, which needs a manual setup")
-    dash = crouch_dash and situation == "ws"
-    setup = dash_events(crouch_dash) if dash else SETUPS[situation]
+    setup, dash = SETUPS[situation], None
+    direction, buttons, _ = parse_inputs(steps[0][0])[0]
+    if situation == "ws" and direction == "n":
+        dash = dash_input(crouch_dash, buttons)
+        if dash:
+            setup = [(d, ".", 1) for d in dash[:-1]]
     if situation == "FC":
-        direction, buttons, _ = parse_inputs(steps[0][0])[0]
         # A move that starts with plain down needs it pressed anew.
         setup = [("db" if direction == "d" else "d", ".", crouch_frames(direction, buttons))]
     events = [("n", ".", LEAD_IN)] + list(setup)
@@ -103,7 +113,7 @@ def string_events(steps, situation="standing", crouch_dash=None):
                 if situation == "FC":
                     direction = "d"     # letting go of down would stand up
                 elif dash:
-                    direction = "b"
+                    direction = dash[-1]
             if number and direction != "n" and events[-1][0] == direction:
                 events.append(("n", ".", TAP))    # f,F needs a release between
             events.append((direction, buttons, TAP))

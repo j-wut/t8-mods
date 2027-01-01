@@ -136,7 +136,8 @@ def solve(drill, cache=HERE / "cache"):
         return "" if share is None else f"{'~' if estimated else ''}{share * 100:.2g}%"
 
     settings = Settings(steppable=frozenset(load_steppable().get(slug, [])))
-    return library.solve(drill, Analyzer(data["moves"], settings), usage_of)
+    return library.solve(drill, Analyzer(data["moves"], settings), usage_of,
+                         notation.CROUCH_DASH.get(slug))
 
 
 def get_data(character, log, cache=HERE / "cache", fetch=djab.fetch_page):

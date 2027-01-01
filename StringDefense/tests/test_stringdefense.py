@@ -369,18 +369,29 @@ class Solve(unittest.TestCase):
         self.assertEqual(events[1:3], [("db", ".", 11), ("d", "1+2", 2)])
         events = notation.string_events([("1", None)], "ws")
         self.assertEqual(events[1:3], [("d", ".", 6), ("n", "1", 2)])
-        # With a crouch dash the button comes one frame sooner.
-        events = notation.string_events([("1", None)], "ws", ("f", "n", "d", "df"))
-        self.assertEqual([e[:2] for e in events[1:7]], [
-            ("f", "."), ("n", "."), ("d", "."), ("df", "."), ("f", "."), ("b", "1")])
-        self.assertEqual(sum(e[2] for e in events[1:6]), 5)
         moves = {name: move(None, "m", 12, situation=where, inputs=[text]) for name, where, text in (
-            ("ws.1", "ws", "1"), ("b+1", "standing", "b+1"), ("CD.1", "standing", "f,n,d,df+1"))}
-        read = recognise.Recogniser(moves)
-        self.assertEqual(read.moves_in(events)[0].move_id, "ws.1")
-        events = notation.string_events([("1", None)], "ws", ("d", "df", "f"))
-        self.assertEqual(events[1:5], [("d", ".", 1), ("df", ".", 1), ("f", ".", 1), ("b", "1", 2)])
-        self.assertEqual(read.moves_in(events)[0].move_id, "ws.1")
+            ("ws.1", "ws", "1"), ("ws.2", "ws", "2"), ("b+1", "standing", "b+1"), ("f+1", "standing", "f+1"),
+            ("f+2", "standing", "f+2"), ("CD.1", "standing", "f,n,d,df+1"))}
+
+        def inputs(who, button):
+            dash = notation.CROUCH_DASH.get(who)
+            events = notation.string_events([(button, None)], "ws", dash)
+            found = recognise.Recogniser(moves, dash).moves_in(events)
+            self.assertEqual([f.move_id for f in found], [f"ws.{button}"])
+            press = next(i for i, e in enumerate(events) if e[1] != ".")
+            return [e[0] for e in events[1:press + 1]], sum(e[2] for e in events[1:press])
+
+        # A crouch dash is quicker than holding down, if it has the move.
+        self.assertEqual(inputs("kazuya", "1"), (["f", "n", "d", "df", "f", "b"], 5))
+        self.assertEqual(inputs("king", "1"), (["f", "n", "d", "df", "f"], 4))
+        self.assertEqual(inputs("nina", "1"), (["d", "df", "f", "b"], 3))
+        self.assertEqual(inputs("bryan", "1"), (["d", "df", "f"], 2))
+        self.assertEqual(inputs("bryan", "2"), (["d", "df", "f", "b"], 3))
+        self.assertEqual(inputs("paul", "2"), (["d", "n"], 6))
+        # Paul's qcf+2 is a move of the dash, not ws2 or f+2.
+        read = recognise.Recogniser(moves, notation.CROUCH_DASH["paul"])
+        self.assertEqual(read.moves_in([("d", ".", 2), ("df", ".", 2), ("f", "2", 3)])[0].move_id, "")
+        read = recognise.Recogniser(moves, notation.CROUCH_DASH["kazuya"])
         self.assertEqual(read.moves_in([("n", ".", 9), ("b", "1", 3)])[0].move_id, "b+1")
         ewgf = notation.string_events([("f,n,d,df+1", None)])
         self.assertEqual(read.moves_in(ewgf)[0].move_id, "CD.1")

@@ -97,12 +97,12 @@ def saved_drills(folder):
     return sorted(listed, key=lambda s: s.when, reverse=True)
 
 
-def solve(drill, analyzer, usage_of):
+def solve(drill, analyzer, usage_of, crouch_dash=None):
     """Works out the answers from frame data, whoever made the drill.
 
     `usage_of(move id)` gives the text for the usage column.
     """
-    recogniser, out = Recogniser(analyzer.moves), []
+    recogniser, out = Recogniser(analyzer.moves, crouch_dash), []
     for number, rec in enumerate(drill.recordings, 1):
         label = LABEL.fullmatch(rec.name)
         if label and label[1] in analyzer.moves:
