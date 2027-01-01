@@ -5,13 +5,12 @@
     python generate.py law king --count 16
     python generate.py law --refresh
 
-Started without arguments, or by double-clicking StringDefense.exe, it asks
-what to generate instead.
+Started without arguments, or by double-clicking StringDefense.exe, it opens a
+window instead.
 """
 import argparse
 import json
 import sys
-import urllib.error
 from pathlib import Path
 
 from stringdefense import djab, notation, opendojo
@@ -90,33 +89,40 @@ def to_slug(character):
     return character.strip().lower().replace("_", "-").replace(" ", "-")
 
 
-def ask(fetch, ask_line=input):
-    """Asks what to generate until an empty answer."""
-    print("StringDefense: OpenDojo drills for a character's most used strings")
-    while True:
-        character = ask_line("\nCharacter, such as law or devil jin (Enter to quit): ").strip()
-        if not character:
-            return 0
-        args = [to_slug(character)]
-        count = ask_line("How many strings? (Enter for 8): ").strip()
-        if count:
-            args += ["--count", count]
-        if (HERE / "cache" / f"{args[0]}.json").exists():
-            if ask_line("Download fresh data? (y/N): ").strip().lower() in ("y", "yes"):
-                args.append("--refresh")
-        try:
-            main(args, fetch)
-        except SystemExit:
-            pass    # a bad answer: the message is already printed, so ask again
+def generate(character, out, count, refresh=False, log=print, cache=HERE / "cache",
+             show_skipped=False, fetch=djab.fetch_page, **options):
+    """Writes one character's drills. Returns False if that wasn't possible."""
+    slug = to_slug(character)
+    try:
+        data, cached = djab.load(slug, cache, refresh, fetch)
+    except (PageFormatError, OSError) as err:    # OSError covers network errors
+        log(f"{character}: couldn't get data: {err}")
+        return False
+    log(f"{data['name']}: using " + (f"saved data from {data['fetched']}" if cached
+                                     else "freshly downloaded data"))
+    settings = Settings(steppable=frozenset(load_steppable().get(slug, [])), **options)
+    picked, skipped = build_recordings(data, settings, count)
+    if not picked:
+        log("  no strings passed the filter")
+    for _, verdict in picked:
+        log("  " + describe(verdict))
+    if show_skipped:
+        for move_id, reason in skipped:
+            log(f"  left out {move_id}: {reason}")
+    try:
+        for path in write_drills(data, picked, out):
+            log(f"  wrote {path}")
+    except OSError as err:
+        log(f"{character}: couldn't save the drill: {err}")
+        return False
+    return True
 
 
 def main(argv=None, fetch=djab.fetch_page):
     argv = sys.argv[1:] if argv is None else argv
     if not argv:
-        try:
-            return ask(fetch)
-        except (EOFError, KeyboardInterrupt):
-            return 0
+        from stringdefense import gui
+        return gui.run(HERE, generate)
     defaults = Settings()
     parser = argparse.ArgumentParser(description="Generate OpenDojo string defense drills.")
     parser.add_argument("characters", nargs="+", help="names as in djab.gg links, e.g. law devil-jin")
@@ -136,35 +142,15 @@ def main(argv=None, fetch=djab.fetch_page):
     args = parser.parse_args(argv)
     if args.count < 1:
         parser.error("--count must be at least 1")
-    steppable = load_steppable()
-
-    failed = False
     for character in args.characters:
-        slug = to_slug(character)
-        if not slug.replace("-", "").isalnum():
+        if not to_slug(character).replace("-", "").isalnum():
             parser.error(f"not a character name: {character}")
-        try:
-            data, cached = djab.load(slug, args.cache, args.refresh, fetch)
-        except (urllib.error.URLError, PageFormatError, OSError) as err:
-            print(f"{character}: couldn't get data: {err}", file=sys.stderr)
-            failed = True
-            continue
-        print(f"{data['name']}: using " + (f"cached data from {data['fetched']} (--refresh to update)"
-                                           if cached else "freshly downloaded data"))
-        settings = Settings(react_frames=args.react_frames, rare_ratio=args.rare_ratio,
-                            steppable=frozenset(steppable.get(slug, [])),
-                            step_frames=args.step_frames)
-        picked, skipped = build_recordings(data, settings, args.count)
-        if not picked:
-            print("  no strings passed the filter")
-        for _, verdict in picked:
-            print("  " + describe(verdict))
-        if args.show_skipped:
-            for move_id, reason in skipped:
-                print(f"  left out {move_id}: {reason}")
-        for path in write_drills(data, picked, args.out):
-            print(f"  wrote {path}")
-    return 1 if failed else 0
+    results = [generate(c, args.out, args.count, args.refresh, cache=args.cache,
+                        show_skipped=args.show_skipped, fetch=fetch,
+                        react_frames=args.react_frames, rare_ratio=args.rare_ratio,
+                        step_frames=args.step_frames)
+               for c in args.characters]
+    return 0 if all(results) else 1
 
 
 if __name__ == "__main__":

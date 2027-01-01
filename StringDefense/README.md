@@ -4,9 +4,9 @@ Generates [OpenDojo](https://github.com/sirmammingtonham/opendojo) drills for de
 
 ## Use
 
-Double-click `StringDefense.exe` and type a character's name. It asks how many strings you want and, if it already has that character's data, whether to download it again. Drills are written to a `drills` folder next to the `.exe`.
+Double-click `StringDefense.exe`. It finds the TEKKEN 8 folder of a Steam install by itself, or you can pick it with Browse. Choose a character and press Generate, and the drills are saved to OpenDojo's `Polaris\Binaries\Win64\opendojo` folder. A drill of the same name is replaced. Your folder and choices are kept in `settings.json`, and downloaded data in `cache`, both next to the `.exe`.
 
-The `.exe` also takes the options below, and so does `generate.py`:
+From source, `python generate.py` opens the same window. With a character it runs as a command and writes to `drills`, or to the folder given with `--out`:
 
 ```
 python generate.py law                  # the 8 most used strings worth drilling
@@ -16,9 +16,9 @@ python generate.py law --refresh        # download fresh data first
 python generate.py law --show-skipped   # also list what was left out and why
 ```
 
-Copy the `.drill.txt` files from `drills/` to `TEKKEN 8\Polaris\Binaries\Win64\opendojo\`, or point `--out` there. In practice mode, set the CPU to that character on the P2 side, open OpenDojo with F12 and load the drill. The drill's description lists the answer to each string.
+In practice mode, set the CPU to that character on the P2 side, open OpenDojo with F12 and load the drill. The drill's description lists the answer to each string.
 
-Each character takes one page request. The result is saved in `cache/` and reused until you pass `--refresh`. Nothing is downloaded in the background.
+Each character takes one page request. The result is saved in `cache/` and reused until you tick "Download fresh data" or pass `--refresh`. Nothing is downloaded in the background.
 
 ## Which strings are kept
 
@@ -55,7 +55,7 @@ The StringDefense workflow builds and checks it on Windows for every change, and
 
 ```
 pip install pyinstaller
-pyinstaller --onefile --console --name StringDefense --add-data "steppable.json;." generate.py
+pyinstaller --onefile --windowed --name StringDefense --add-data "steppable.json;." generate.py
 ```
 
 ## Tests

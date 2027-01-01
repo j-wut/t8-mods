@@ -2,6 +2,7 @@ import contextlib
 import io
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -9,7 +10,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import generate
-from stringdefense import djab, notation, opendojo
+from stringdefense import djab, install, notation, opendojo
 from stringdefense.analysis import Analyzer, Settings
 from stringdefense.page_data import PageFormatError, route_matches
 
@@ -183,28 +184,71 @@ class CommandLine(unittest.TestCase):
         self.assertIn("recordings:   2\n", text)
 
 
-class Prompts(unittest.TestCase):
-    def run_prompts(self, answers, cached):
-        calls, answers = [], iter(answers)
-        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
-            if cached:
-                Path(tmp, "cache").mkdir()
-                Path(tmp, "cache", "devil-jin.json").write_text("{}")
-            with mock.patch.object(generate, "HERE", Path(tmp)), \
-                    mock.patch.object(generate, "main", lambda args, fetch: calls.append(args)):
-                generate.ask(None, lambda _: next(answers))
-        return calls
+class Install(unittest.TestCase):
+    def test_finds_the_game_from_nearby_folders(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Path(tmp, "Library", "steamapps", "common", "TEKKEN 8")
+            win64 = game / "Polaris" / "Binaries" / "Win64"
+            win64.mkdir(parents=True)
+            for chosen in (game, win64, game.parent, Path(tmp, "Library")):
+                self.assertEqual(install.game_folder(chosen), game)
+            self.assertIsNone(install.game_folder(tmp))
+            self.assertIsNone(install.game_folder(""))
+            self.assertEqual(install.drills_folder(game), win64 / "opendojo")
+            self.assertFalse(install.has_opendojo(game))
+            (win64 / "dinput8.dll").touch()
+            self.assertTrue(install.has_opendojo(game))
 
-    def test_asks_for_character_count_and_refresh(self):
-        self.assertEqual(self.run_prompts(["Devil Jin", "16", "y", ""], True),
-                         [["devil-jin", "--count", "16", "--refresh"]])
-        self.assertEqual(self.run_prompts(["devil_jin", "", "", ""], True), [["devil-jin"]])
-        self.assertEqual(self.run_prompts(["devil jin", "", ""], False), [["devil-jin"]])
+    def test_reads_steam_libraries(self):
+        text = '"libraryfolders" { "0" { "path"  "C:\\\\Steam" } "1" { "path" "D:\\\\Games" } }'
+        self.assertEqual(install.library_paths(text), ["C:\\Steam", "D:\\Games"])
 
-    def test_bad_answer_does_not_quit(self):
-        answers = iter(["law", "many", "a/b", "", ""])
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(generate.ask(None, lambda _: next(answers)), 0)
+
+def tk_root():
+    """A Tk root, or a skipped test where there is no screen."""
+    try:
+        import tkinter
+        return tkinter.Tk()
+    except Exception as err:
+        raise unittest.SkipTest(f"no display: {err}")
+
+
+class WindowTest(unittest.TestCase):
+    def test_generates_into_opendojo_and_remembers_the_folder(self):
+        root = tk_root()
+        self.addCleanup(root.destroy)
+        from stringdefense import gui
+        jobs = []
+
+        def fake(character, out, count, refresh, log):
+            jobs.append((character, out, count, refresh))
+            log("done")
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(install, "find_game", lambda: None):
+            window = gui.Window(root, tmp, fake)
+            self.assertEqual(str(window.button["state"]), "disabled")
+            game = Path(tmp, "TEKKEN 8")
+            (game / install.WIN64).mkdir(parents=True)
+            window.game.set(str(game))
+            self.assertEqual(str(window.button["state"]), "normal")
+            window.character.set("Devil Jin")
+            window.count.set("0")
+            window.start()
+            self.assertIn("1 or more", window.output.get("1.0", "end"))
+            window.count.set("16")
+            window.refresh.set(True)
+            window.start()
+            deadline = time.monotonic() + 10
+            while str(window.button["state"]) == "disabled" and time.monotonic() < deadline:
+                root.update()
+                time.sleep(0.01)
+            self.assertEqual(jobs, [("Devil Jin", install.drills_folder(game), 16, True)])
+            self.assertEqual(window.output.get("1.0", "end").strip(), "done")
+            self.assertFalse(window.refresh.get())
+            again = gui.Window(root, tmp, fake)
+            self.assertEqual((again.game.get(), again.character.get(), again.count.get()),
+                             (str(game), "Devil Jin", "16"))
 
 
 class Writer(unittest.TestCase):
