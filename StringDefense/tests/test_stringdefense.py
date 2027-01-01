@@ -112,8 +112,8 @@ class Filter(unittest.TestCase):
     def test_earliest_answer_ends_the_string(self):
         moves = {"1": move(None, "h", 10, rank=1),
                  "1,1": move("1", "h", 18, win(11, 11), 2),
-                 "1,1,1": move("1,1", "m", 20, win(18, 18), 3, -15),
-                 "1,1,3": move("1,1", "l", 20, win(18, 18), 4, -15)}
+                 "1,1,1": move("1,1", "m", 20, win(30, 30), 3, -15),
+                 "1,1,3": move("1,1", "l", 20, win(30, 30), 4, -15)}
         # The duck on hit 2 comes before the 50/50 on hit 3.
         for ender in ("1,1,1", "1,1,3"):
             verdict = self.judge(moves, ender)
@@ -121,6 +121,26 @@ class Filter(unittest.TestCase):
         # A mid that is used as much beats the duck, so there is no answer left.
         moves["1,2"] = move("1", "m", 18, win(11, 11), 2)
         self.assertFalse(self.judge(moves, "1,1,1").included)
+
+    def test_duck_needs_time_to_punish(self):
+        # Law's jab strings: 1,1,1 lands 20 frames after the second jab.
+        moves = {"1": move(None, "h", 10, rank=1),
+                 "1,1": move("1", "h", 18, win(11, 11), 32, -8),
+                 "1,1,2": move("1,1", "h", 17, win(18, 18), 4, -6),
+                 "1,1,1": move("1,1", "m", 20, win(18, 18), 68, -12)}
+
+        def answers(move_id):
+            return [(a.kind, a.hit) for a in self.judge(moves, move_id).answers]
+
+        self.assertEqual(answers("1,1,2"), [("duck", 3)])
+        self.assertEqual(answers("1,1,1"), [("punish", 3)])
+        self.assertEqual(answers("1,1"), [])
+        # Without the mid, the whiffs can be punished.
+        del moves["1,1,1"]
+        self.assertEqual(answers("1,1,2"), [("duck", 2)])
+        # A mid at the end of the high follow-up is just as much of a problem.
+        moves["1,1,2,1"] = move("1,1,2", "m", 15, win(15, 15), 90)
+        self.assertEqual(answers("1,1,2"), [])
 
     def test_duck_needs_an_escapable_high(self):
         moves = {"1": move(None, "m", 10, rank=1), "1,2": move("1", "h", 12, win(10, 10), 2)}

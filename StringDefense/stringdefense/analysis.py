@@ -25,6 +25,9 @@ class Settings:
     # publishes an order rather than counts for most moves, so usage is
     # approximated as 1 / position.
     rare_ratio: float = 0.5
+    # A ducked high can only be punished if no mid follow-up lands within this
+    # many frames of it: about 15 to see the whiff and 15 for the punish.
+    duck_frames: int = 30
     # Frames the defender must be free before a hit to jab it out.
     interrupt_frames: int = 11
     # Block disadvantage at which the last hit can be punished.
@@ -97,6 +100,22 @@ class Analyzer:
         gap = max(first[0] - second[1], second[0] - first[1])
         return gap >= self.settings.fuzzy_margin
 
+    def _catches_duck(self, move_id):
+        """True if a follow-up hits the defender before they punish this whiff.
+
+        Usage doesn't matter: the attacker only has to finish the string. A
+        high or low follow-up can be ducked or blocked low as well, so then
+        the chance to punish moves to that hit.
+        """
+        own = self.moves[move_id]
+        for child in self.children.get(move_id, []):
+            arrival = self._arrival(child)
+            if arrival and arrival[0] - (own["startup"] or 0) >= self.settings.duck_frames:
+                continue
+            if "m" in self.moves[child]["levels"] or self._catches_duck(child):
+                return True
+        return False
+
     def _conflicts(self, options):
         """Pairs of one low and one mid that cannot be told apart in time.
 
@@ -161,7 +180,7 @@ class Analyzer:
             note = caveat(others_mid)
             if note is not None:
                 return Answer("parry", hit, f"low parry hit {hit}", note)
-        if level == "h" and "m" not in move["levels"]:
+        if level == "h" and "m" not in move["levels"] and not self._catches_duck(move_id):
             note = caveat(others_mid)
             if note is not None:
                 return Answer("duck", hit, f"duck hit {hit} and punish", note)
