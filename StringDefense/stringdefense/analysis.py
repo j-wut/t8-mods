@@ -1,0 +1,200 @@
+"""Decides which strings are worth drilling and what the right answer is.
+
+A string is walked hit by hit from its second hit, with the defender blocking
+everything so far. At each point every follow-up the character has is looked at
+together, because strings that share an opening can form a mix-up even when
+each one looks harmless alone.
+"""
+from dataclasses import dataclass, field
+
+STANDING_BEATS = {"h", "m"}       # standing block deals with these
+EITHER = {"sl", "sm"}             # special low / special mid: blockable both ways
+KNOWN = {"h", "m", "l"} | EITHER
+
+
+@dataclass
+class Settings:
+    # A low hit that starts up faster than this cannot be blocked on reaction.
+    # 35 is deliberately strict: Law's b+2,3,d+4 has a 34 frame low ender and
+    # still counts as half of a real 50/50.
+    react_frames: int = 35
+    # A mid and a low whose earliest and latest arrival never come closer than
+    # this can be blocked by timing alone (a fuzzy guard).
+    fuzzy_margin: int = 4
+    # When picking counterplay before a mix-up, a follow-up that beats it is
+    # ignored if it is used this much less than the string itself. djab.gg
+    # publishes an order rather than counts for most moves, so usage is
+    # approximated as 1 / position.
+    rare_ratio: float = 0.5
+    # Frames the defender must be free before a hit to jab it out.
+    interrupt_frames: int = 11
+    # Block disadvantage at which the last hit can be punished.
+    punish_frames: int = 10
+
+
+@dataclass
+class Answer:
+    kind: str       # parry, duck, interrupt, fuzzy, punish
+    hit: int        # 1-based number of the hit it deals with
+    text: str
+    caveat: str = ""
+
+
+@dataclass
+class Verdict:
+    move_id: str
+    included: bool
+    reason: str = ""
+    mixup_hit: int = None
+    answers: list = field(default_factory=list)
+
+
+class Analyzer:
+    def __init__(self, moves, settings=None):
+        self.moves = moves
+        self.settings = settings or Settings()
+        self.children = {}
+        for move_id, move in moves.items():
+            if move["parent"] and move["levels"] and "P" not in move["conditions"]:
+                self.children.setdefault(move["parent"], []).append(move_id)
+
+    def chain(self, move_id):
+        """The moves from the opener to this one."""
+        out = []
+        while move_id:
+            if move_id not in self.moves or move_id in out:
+                return []
+            out.insert(0, move_id)
+            move_id = self.moves[move_id]["parent"]
+        return out
+
+    def _usage(self, move_id):
+        """Best usage of a follow-up or of anything it leads to."""
+        ranks = [self.moves[move_id]["rank"]] if self.moves[move_id]["rank"] else []
+        weight = 1 / ranks[0] if ranks else 0
+        return max([weight] + [self._usage(c) for c in self.children.get(move_id, [])])
+
+    def _arrival(self, move_id):
+        """Earliest and latest landing time, counted from the previous move's start."""
+        move = self.moves[move_id]
+        if not move["window"] or not move["startup"]:
+            return None
+        return (move["window"]["earliest"] + move["startup"],
+                move["window"]["latest"] + move["startup"])
+
+    def _separate(self, a, b):
+        first, second = self._arrival(a), self._arrival(b)
+        if not first or not second:
+            return False
+        gap = max(first[0] - second[1], second[0] - first[1])
+        return gap >= self.settings.fuzzy_margin
+
+    def _conflicts(self, options):
+        """Pairs of one low and one mid that cannot be told apart in time.
+
+        Throws and unblockables count with the lows: standing block loses to
+        both, and crouching loses to the mid.
+        """
+        lows = [o for o in options if self.moves[o]["levels"][0] not in STANDING_BEATS | EITHER
+                and (self.moves[o]["startup"] or 0) < self.settings.react_frames]
+        mids = [o for o in options if "m" == self.moves[o]["levels"][0]]
+        return [(low, mid) for low in lows for mid in mids if not self._separate(low, mid)]
+
+    def _escapable(self, move_id, previous_id):
+        move, previous = self.moves[move_id], self.moves[previous_id]
+        if move["jail"] is not None:
+            return False
+        # A low opener usually hits, so what follows must not be a combo either.
+        return not (previous["levels"] and previous["levels"][-1] == "l" and move["combo"] is not None)
+
+    def _answer(self, move_id, previous_id, hit):
+        """The defender's way out at this hit, if there is one."""
+        cfg, move = self.settings, self.moves[move_id]
+        level = move["levels"][0]
+        own = self._usage(move_id)
+        others = [o for o in self.children.get(previous_id, []) if o != move_id]
+
+        def caveat(beaten_by):
+            """None if the answer loses to a follow-up that is really used."""
+            if any(self._usage(o) >= own * cfg.rare_ratio for o in beaten_by):
+                return None
+            return f"loses to the rarer {', '.join(beaten_by)}" if beaten_by else ""
+
+        if not self._escapable(move_id, previous_id):
+            return None
+        others_mid = [o for o in others if "m" in self.moves[o]["levels"]
+                      and not self._separate(o, move_id)]
+        if level == "l":
+            note = caveat(others_mid)
+            if note is not None:
+                return Answer("parry", hit, f"low parry hit {hit}", note)
+        if level == "h" and "m" not in move["levels"]:
+            note = caveat(others_mid)
+            if note is not None:
+                return Answer("duck", hit, f"duck hit {hit} and punish", note)
+        if level in STANDING_BEATS and (move["free"] or 0) >= cfg.interrupt_frames \
+                and not move["armor"] and not move["airborne"]:
+            faster = [o for o in others if (self.moves[o]["free"] or 0) < cfg.interrupt_frames
+                      or self.moves[o]["armor"] or self.moves[o]["airborne"]
+                      or self.moves[o]["levels"][0] == "l"]
+            note = caveat(faster)
+            if note is not None:
+                return Answer("interrupt", hit, f"jab before hit {hit} ({move['free']} frame gap)", note)
+        return None
+
+    def judge(self, move_id):
+        def no(reason, **more):
+            return Verdict(move_id, False, reason, **more)
+
+        chain = self.chain(move_id)
+        if len(chain) < 2:
+            return no("not a string")
+        steps = [self.moves[c] for c in chain]
+        if any(not s["levels"] for s in steps):
+            return no("has a step that is not an attack")
+        if any(level not in KNOWN for s in steps for level in s["levels"]):
+            return no("has a throw or unblockable hit")
+
+        answers, mixup = [], None
+        for hit in range(2, len(chain) + 1):
+            current, previous = chain[hit - 1], chain[hit - 2]
+            answer = self._answer(current, previous, hit)
+            if answer:
+                answers.append(answer)
+            options = self.children.get(previous, [])
+            pairs = self._conflicts(options)
+            if pairs and mixup is None:
+                # Counterplay at this very hit only counts if it is earlier than
+                # the guess, except when the other half of the guess is rare.
+                if answer and answer.kind in ("parry", "duck") and hit < len(chain):
+                    continue
+                mixup = hit
+                break
+            if not pairs and self.moves[current]["levels"][0] == "l" and len(options) > 1 and not answer:
+                answers.append(Answer("fuzzy", hit, f"fuzzy guard hit {hit} (the low has its own timing)"))
+
+        # The string can also stop right before a 50/50 among its continuations.
+        endings = self.children.get(move_id, [])
+        if mixup is None and self._conflicts(endings):
+            mixup = len(chain) + 1
+
+        if mixup:
+            earlier = [a for a in answers if a.hit < mixup and a.kind in ("parry", "duck", "interrupt")]
+            if not earlier:
+                return no(f"hit {mixup} is a mid/low 50/50 with no counterplay before it", mixup_hit=mixup)
+            return Verdict(move_id, True, mixup_hit=mixup, answers=earlier)
+
+        block = steps[-1]["block"]
+        # Trying to punish loses if the string commonly keeps going from here.
+        goes_on = any(self._usage(e) >= (1 / steps[-1]["rank"] if steps[-1]["rank"] else 0)
+                      * self.settings.rare_ratio for e in endings)
+        if block is not None and block <= -self.settings.punish_frames and not goes_on:
+            answers.append(Answer("punish", len(chain), f"block it all and punish ({block} on block)"))
+        if not answers:
+            return no("block only: no duck, parry, interrupt or punish")
+        return Verdict(move_id, True, answers=answers)
+
+    def strings(self):
+        """Verdicts for every string with known usage, most used first."""
+        ranked = sorted((m["rank"], i) for i, m in self.moves.items() if m["rank"] and m["parent"])
+        return [self.judge(i) for _, i in ranked]

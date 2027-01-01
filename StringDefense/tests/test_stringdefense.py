@@ -1,0 +1,172 @@
+import contextlib
+import io
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import generate
+from stringdefense import djab, notation, opendojo
+from stringdefense.analysis import Analyzer, Settings
+from stringdefense.page_data import PageFormatError, route_matches
+
+
+def move(parent, levels, startup, window=None, rank=None, block=-5, **more):
+    base = {"parent": parent, "situation": "standing", "conditions": [], "inputs": ["1"],
+            "levels": levels.split(","), "startup": startup, "window": window, "jail": None,
+            "combo": None, "free": 0, "block": block, "airborne": False, "armor": False,
+            "name": None, "share": None, "rank": rank}
+    return {**base, **more}
+
+
+def win(earliest, latest):
+    return {"earliest": earliest, "latest": latest}
+
+
+# Law's b+2 family, with the timings and usage order djab.gg lists.
+JUNKYARD = {
+    "b+2": move(None, "m", 16, rank=18, block=-8),
+    "b+2,1": move("b+2", "m", 26, win(19, 33), 103, -15, free=10),
+    "b+2,2": move("b+2", "h", 13, win(19, 33), 51, -9, jail=2, free=None),
+    "b+2,3": move("b+2", "l", 23, win(19, 33), 91, -12, free=7),
+    "b+2,3,4": move("b+2,3", "m", 23, win(24, 36), 37, -7, free=4),
+    "b+2,3,d+4": move("b+2,3", "l", 34, win(24, 36), 149, -37, free=15),
+}
+
+
+class Filter(unittest.TestCase):
+    def judge(self, moves, move_id, **settings):
+        return Analyzer(moves, Settings(**settings)).judge(move_id)
+
+    def test_junkyard_is_kept_because_of_the_low_parry(self):
+        for ender in ("b+2,3,4", "b+2,3,d+4"):
+            verdict = self.judge(JUNKYARD, ender)
+            self.assertTrue(verdict.included, verdict.reason)
+            self.assertEqual(verdict.mixup_hit, 3)
+            self.assertEqual([(a.kind, a.hit) for a in verdict.answers], [("parry", 2)])
+            self.assertIn("b+2,1", verdict.answers[0].caveat)
+
+    def test_stopping_inside_the_mixup_is_left_out(self):
+        self.assertFalse(self.judge(JUNKYARD, "b+2,1").included)
+        self.assertFalse(self.judge(JUNKYARD, "b+2,3").included)
+
+    def test_common_mid_makes_the_parry_a_guess(self):
+        moves = {**JUNKYARD, "b+2,1": {**JUNKYARD["b+2,1"], "rank": 40}}
+        self.assertFalse(self.judge(moves, "b+2,3,4").included)
+        self.assertFalse(self.judge(JUNKYARD, "b+2,3,4", rare_ratio=0).included)
+
+    def test_5050_without_counterplay_is_left_out(self):
+        moves = {"1": move(None, "m", 10, rank=1),
+                 "1,2": move("1", "m", 20, win(10, 20), 2, -15),
+                 "1,3": move("1", "l", 20, win(10, 20), 3, -15)}
+        for ender in ("1,2", "1,3"):
+            self.assertEqual(self.judge(moves, ender).mixup_hit, 2)
+            self.assertFalse(self.judge(moves, ender).included)
+        # The opener's 50/50 is only there because of the other branch.
+        del moves["1,3"]
+        self.assertTrue(self.judge(moves, "1,2").included)
+
+    def test_reactable_low_is_not_a_5050(self):
+        moves = {"1": move(None, "m", 10, rank=1),
+                 "1,2": move("1", "m", 20, win(10, 30), 2, -15),
+                 "1,3": move("1", "l", 36, win(10, 30), 3, -15)}
+        self.assertTrue(self.judge(moves, "1,2").included)
+        self.assertFalse(self.judge(moves, "1,2", react_frames=40).included)
+
+    def test_separate_timing_is_a_fuzzy_guard(self):
+        moves = {"1": move(None, "m", 10, rank=1),
+                 "1,2": move("1", "m", 12, win(10, 10), 2),
+                 "1,3": move("1", "l", 26, win(10, 10), 3)}
+        self.assertIsNone(self.judge(moves, "1,3").mixup_hit)
+        self.assertTrue(self.judge(moves, "1,3").included)
+
+    def test_string_before_a_5050_is_left_out(self):
+        moves = {"1": move(None, "h", 10, rank=1),
+                 "1,1": move("1", "m", 12, win(10, 10), 2, -12),
+                 "1,1,2": move("1,1", "m", 20, win(10, 20), 3),
+                 "1,1,3": move("1,1", "l", 20, win(10, 20), 4)}
+        self.assertEqual(self.judge(moves, "1,1").mixup_hit, 3)
+        self.assertFalse(self.judge(moves, "1,1").included)
+
+    def test_duck_needs_an_escapable_high(self):
+        moves = {"1": move(None, "m", 10, rank=1), "1,2": move("1", "h", 12, win(10, 10), 2)}
+        self.assertEqual(self.judge(moves, "1,2").answers[0].kind, "duck")
+        moves["1,2"]["jail"] = 0
+        self.assertFalse(self.judge(moves, "1,2").included)
+
+
+class Notation(unittest.TestCase):
+    def test_presses_follow_the_cancel_windows(self):
+        events = notation.string_events([("b+2", None), ("3", win(19, 33)), ("4", win(24, 36))])
+        at, starts = 0, []
+        for _, buttons, frames in events:
+            if buttons != ".":
+                starts.append(at)
+            at += frames
+        self.assertEqual([s - starts[0] for s in starts], [0, 16, 40])
+
+    def test_motion_and_setup(self):
+        events = notation.string_events([("f,F+2", None)], "ws")
+        self.assertEqual(events[1:6], [("d", ".", 25), ("n", ".", 2), ("f", ".", 2),
+                                       ("n", ".", 2), ("f", "2", 2)])
+
+    def test_unknown_input_is_refused(self):
+        for text in ("1+2+3+4*", "H.2", "P", "bf+1"):
+            with self.assertRaises(notation.NotationError):
+                notation.parse_inputs(text)
+        with self.assertRaises(notation.NotationError):
+            notation.string_events([("1", None)], "BT")
+
+
+class Page(unittest.TestCase):
+    HTML = ('<script>$_TSR.router=($R=>$R[0]={matches:$R[1]=[$R[2]={i:"a",l:$R[3]={x:!0,y:void 0,'
+            'z:[-1.5,.5,"q\\x41"],w:$R[1]}}]})($R["tsr"])</script>')
+
+    def test_reads_the_embedded_literal(self):
+        data = route_matches(self.HTML)["a"]
+        self.assertEqual((data["x"], data["y"], data["z"]), (True, None, [-1.5, 0.5, "qA"]))
+
+    def test_changed_page_is_reported(self):
+        for html in ("<html></html>", self.HTML):
+            with self.assertRaises(PageFormatError):
+                djab.extract(html)
+        with self.assertRaises(PageFormatError):
+            route_matches(self.HTML.replace("!0", "alert(1)"))
+
+
+class CommandLine(unittest.TestCase):
+    def test_one_download_per_character_until_refresh(self):
+        calls = []
+        moves = {k: dict(v, inputs=[k.rsplit(",", 1)[-1]]) for k, v in JUNKYARD.items()}
+        original, djab.extract = djab.extract, lambda html: {
+            "version": djab.CACHE_VERSION, "slug": "jack-8", "name": "Jack-8", "ranks": "god",
+            "fetched": "2027-01-01", "moves": moves}
+        self.addCleanup(setattr, djab, "extract", original)
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            args = ["jack-8", "--cache", tmp + "/cache", "--out", tmp + "/out"]
+            fetch = lambda slug: calls.append(slug)
+            self.assertEqual(generate.main(args, fetch), 0)
+            self.assertEqual(generate.main(args, fetch), 0)
+            self.assertEqual(calls, ["jack-8"])
+            self.assertEqual(generate.main(args + ["--refresh"], fetch), 0)
+            self.assertEqual(calls, ["jack-8", "jack-8"])
+            text = Path(tmp, "out", "jack_8_string_defense.drill.txt").read_text()
+        self.assertTrue(text.startswith("# OpenDojo drill\n"))
+        self.assertIn("character:    jack8\n", text)
+        self.assertIn("recordings:   2\n", text)
+
+
+class Writer(unittest.TestCase):
+    def test_limits(self):
+        rec = opendojo.Recording("a", [("n", ".", 600)])
+        text = opendojo.encode(opendojo.Drill("x\ny", "law", "one\ntwo", recordings=[rec]))
+        self.assertIn("name:         x y\n", text)
+        self.assertIn("events:       3\ntotal_frames: 600\n", text)
+        with self.assertRaises(ValueError):
+            opendojo.encode(opendojo.Drill("x", "law", recordings=[rec] * 9))
+
+
+if __name__ == "__main__":
+    unittest.main()

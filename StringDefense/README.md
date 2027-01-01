@@ -1,0 +1,46 @@
+# StringDefense
+
+Generates [OpenDojo](https://github.com/sirmammingtonham/opendojo) drills for defending against a character's most used strings. Usage and frame data come from [djab.gg](https://djab.gg). It runs outside the game and needs only Python 3.9 or newer. The drills themselves are played in practice mode through OpenDojo.
+
+## Use
+
+```
+python generate.py law                  # the 8 most used strings worth drilling
+python generate.py law devil-jin        # several characters
+python generate.py law --count 24       # more strings, 8 per drill file
+python generate.py law --refresh        # download fresh data first
+python generate.py law --show-skipped   # also list what was left out and why
+```
+
+Copy the `.drill.txt` files from `drills/` to `TEKKEN 8\Polaris\Binaries\Win64\opendojo\`, or point `--out` there. In practice mode, set the CPU to that character on the P2 side, open OpenDojo with F12 and load the drill. The drill's description lists the answer to each string.
+
+Each character takes one page request. The result is saved in `cache/` and reused until you pass `--refresh`. Nothing is downloaded in the background.
+
+## Which strings are kept
+
+Strings are taken in djab.gg's usage order (GoD+ ranked play) and walked hit by hit, assuming the earlier hits were blocked. Every follow-up from the same point is considered together.
+
+- **Kept:** you can duck a high, low parry a low, jab through a gap, fuzzy guard, or block it all and punish the last hit.
+- **Kept with earlier counterplay:** the string reaches a mid/low 50/50, but an earlier hit can be ducked, parried or interrupted. Law's `b+2,3,4` and `b+2,3,d+4` (Junkyard) are kept because hit 2 can be low parried.
+- **Left out:** a mid/low 50/50 with nothing before it, strings with a throw or unblockable, strings that only need blocking and leave nothing to punish, and strings that need heat or a stance the recording can't enter.
+
+Two settings decide the close calls:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--react-frames` | 35 | A low this slow or slower can be blocked on reaction. The default is strict so that Junkyard's 34 frame low ender still counts as a 50/50. |
+| `--rare-ratio` | 0.5 | When picking counterplay, ignore a follow-up that beats it if it is used less than this share of the string. `0` ignores none. |
+
+`--rare-ratio` matters for Junkyard: the low parry on hit 2 loses to the mid `b+2,1`, which is used much less. The drill description says so whenever this applies. djab.gg publishes exact percentages only for the top moves, so usage is estimated from each move's position in its usage order.
+
+## Limits
+
+- **Playback has not been tested in the game.** The files load in OpenDojo's own decoder, but OpenDojo's notes say each recorded input also carries a checksum of the game's state, and that a wrong one can make playback drift. Generated inputs use OpenDojo's default value because the real one only exists in the game.
+- Input timing uses the earliest cancel point, so strings are not delayed.
+- Stance mix-ups after a string, sidestepping and tracking are not considered.
+
+## Tests
+
+```
+python tests/test_stringdefense.py
+```
