@@ -10,6 +10,7 @@ window instead.
 """
 import argparse
 import json
+import random
 import sys
 from pathlib import Path
 
@@ -24,11 +25,34 @@ HERE = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) el
 CHARACTER_IDS = {"jack-8": "jack8"}
 
 
-def build_recordings(data, settings, limit):
+def usage_shares(moves):
+    """{move id: (share of all moves used, whether it is an estimate)}.
+
+    The site gives percentages only for its most used moves. The others get
+    the smallest published one, shrinking with their place in the usage order.
+    """
+    published = [m["share"] for m in moves.values() if m["share"]]
+    smallest, count = (min(published), len(published)) if published else (0.01, 1)
+    return {i: (m["share"], False) if m["share"]
+            else (smallest * min(1, count / m["rank"]), True)
+            for i, m in moves.items() if m["share"] or m["rank"]}
+
+
+def draw(candidates, weights, count, rng):
+    """Picks up to `count` different candidates, each in proportion to its weight."""
+    candidates, weights, drawn = list(candidates), list(weights), []
+    while candidates and len(drawn) < count:
+        index = rng.choices(range(len(candidates)), weights)[0]
+        drawn.append(candidates.pop(index))
+        weights.pop(index)
+    return drawn
+
+
+def build_recordings(data, settings, limit, rng=random):
     """Returns ([(recording, verdict)], [(move id, why it was left out)])."""
     moves = data["moves"]
     analyzer = Analyzer(moves, settings)
-    picked, skipped = [], []
+    usable, skipped = [], []
     for verdict in analyzer.strings():
         if not verdict.included:
             skipped.append((verdict.move_id, verdict.reason))
@@ -43,31 +67,34 @@ def build_recordings(data, settings, limit):
         except notation.NotationError as err:
             skipped.append((verdict.move_id, str(err)))
             continue
-        if len(picked) == limit:
-            skipped.append((verdict.move_id, "less used than the strings picked"))
-            continue
         answer = verdict.answers[0]
         # OpenDojo shows at most 32 characters of a recording's name.
         label = f"{verdict.move_id}: {answer.kind} {answer.hit}"
         name = label if len(label) <= 32 else verdict.move_id[:32]
-        picked.append((opendojo.Recording(name, events), verdict))
+        usable.append((opendojo.Recording(name, events), verdict))
+    shares = usage_shares(moves)
+    picked = draw(usable, [shares[v.move_id][0] for _, v in usable], limit, rng)
+    drawn = {v.move_id for _, v in picked}
+    skipped += [(v.move_id, "not drawn this time") for _, v in usable if v.move_id not in drawn]
     return picked, skipped
 
 
-def describe(verdict):
+def describe(verdict, shares):
     parts = [a.text + (f" [{a.caveat}]" if a.caveat else "") for a in verdict.answers[:3]]
     mixup = f", before the 50/50 on hit {verdict.mixup_hit}" if verdict.mixup_hit else ""
-    return f"{verdict.move_id}: {' or '.join(parts)}{mixup}"
+    share, estimated = shares[verdict.move_id]
+    usage = f"{'~' if estimated else ''}{share:.1%}"
+    return f"{verdict.move_id} ({usage}): {' or '.join(parts)}{mixup}"
 
 
 def write_drills(data, picked, out_dir):
-    paths = []
+    paths, shares = [], usage_shares(data["moves"])
     groups = [picked[i:i + opendojo.MAX_RECORDINGS]
               for i in range(0, len(picked), opendojo.MAX_RECORDINGS)]
     for number, group in enumerate(groups, 1):
         title = f"{data['name']} string defense" + (f" {number}" if len(groups) > 1 else "")
-        description = "\n".join(["Most used strings first, usage from djab.gg"]
-                                + [describe(v) for _, v in group])
+        description = "\n".join(["Drawn at random, weighted by djab.gg usage"]
+                                + [describe(v, shares) for _, v in group])
         drill = opendojo.Drill(
             title, CHARACTER_IDS.get(data["slug"], data["slug"].replace("-", "_")),
             description, recordings=[r for r, _ in group])
@@ -104,8 +131,9 @@ def generate(character, out, count, refresh=False, log=print, cache=HERE / "cach
     picked, skipped = build_recordings(data, settings, count)
     if not picked:
         log("  no strings passed the filter")
+    shares = usage_shares(data["moves"])
     for _, verdict in picked:
-        log("  " + describe(verdict))
+        log("  " + describe(verdict, shares))
     if show_skipped:
         for move_id, reason in skipped:
             log(f"  left out {move_id}: {reason}")

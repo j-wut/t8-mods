@@ -1,5 +1,6 @@
 import contextlib
 import io
+import random
 import sys
 import tempfile
 import time
@@ -168,6 +169,25 @@ class Page(unittest.TestCase):
                 djab.extract(html)
         with self.assertRaises(PageFormatError):
             route_matches(self.HTML.replace("!0", "alert(1)"))
+
+
+class Draw(unittest.TestCase):
+    def test_follows_the_weights_without_repeats(self):
+        rng = random.Random(1)
+        first = [generate.draw("abc", [6, 3, 1], 1, rng)[0] for _ in range(5000)]
+        for name, share in (("a", 0.6), ("b", 0.3), ("c", 0.1)):
+            self.assertAlmostEqual(first.count(name) / 5000, share, delta=0.03)
+        self.assertEqual(sorted(generate.draw("abc", [6, 3, 1], 8, rng)), ["a", "b", "c"])
+
+    def test_unpublished_usage_is_estimated_from_the_order(self):
+        moves = {"1": move(None, "h", 10, rank=1, share=0.05), "2": move(None, "h", 10, rank=2, share=0.02),
+                 "3": move(None, "h", 10, rank=3), "4": move(None, "h", 10, rank=40),
+                 "5": move(None, "h", 10)}
+        shares = generate.usage_shares(moves)
+        self.assertEqual(shares["1"], (0.05, False))
+        self.assertAlmostEqual(shares["3"][0], 0.02 * 2 / 3)
+        self.assertAlmostEqual(shares["4"][0], 0.001)
+        self.assertNotIn("5", shares)
 
 
 class CommandLine(unittest.TestCase):

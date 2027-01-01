@@ -9,7 +9,7 @@ Double-click `StringDefense.exe`. It finds the TEKKEN 8 folder of a Steam instal
 From source, `python generate.py` opens the same window. With a character it runs as a command and writes to `drills`, or to the folder given with `--out`:
 
 ```
-python generate.py law                  # the 8 most used strings worth drilling
+python generate.py law                  # 8 strings worth drilling, drawn by usage
 python generate.py law devil-jin        # several characters
 python generate.py law --count 24       # more strings, 8 per drill file
 python generate.py law --refresh        # download fresh data first
@@ -20,9 +20,15 @@ In practice mode, set the CPU to that character on the P2 side, open OpenDojo wi
 
 Each character takes one page request. The result is saved in `cache/` and reused until you tick "Download fresh data" or pass `--refresh`. Nothing is downloaded in the background.
 
+## Which strings are drawn
+
+Strings are drawn at random without repeats, so every run gives a different drill. The more a string is used, the more likely it is to be drawn. Asking for more strings than the filter keeps gives all of them.
+
+djab.gg publishes percentages only for a character's most used moves. For the others the tool estimates one: the smallest published percentage, shrinking with the move's place in the usage order. Estimates are marked `~`.
+
 ## Which strings are kept
 
-Strings are taken in djab.gg's usage order (GoD+ ranked play) and walked hit by hit, assuming the earlier hits were blocked. Every follow-up from the same point is considered together.
+Every string with usage data (GoD+ ranked play) is walked hit by hit, assuming the earlier hits were blocked. Every follow-up from the same point is considered together.
 
 - **Kept:** you can duck a high, low parry a low, jab through a gap, sidestep a hit, fuzzy guard, or block it all and punish the last hit.
 - **Kept with earlier counterplay:** the string reaches a mid/low 50/50, but an earlier hit can be ducked, parried, interrupted or sidestepped. Law's `b+2,3,4` and `b+2,3,d+4` (Junkyard) are kept because hit 2 can be low parried.
@@ -35,7 +41,7 @@ Two settings decide the close calls:
 | `--react-frames` | 35 | A low this slow or slower can be blocked on reaction. The default is strict so that Junkyard's 34 frame low ender still counts as a 50/50. |
 | `--rare-ratio` | 0.5 | When picking counterplay, ignore a follow-up that beats it if it is used less than this share of the string. `0` ignores none. |
 
-`--rare-ratio` matters for Junkyard: the low parry on hit 2 loses to the mid `b+2,1`, which is used much less. The drill description says so whenever this applies. djab.gg publishes exact percentages only for the top moves, so usage is estimated from each move's position in its usage order.
+`--rare-ratio` matters for Junkyard: the low parry on hit 2 loses to the mid `b+2,1`, which is used much less. The drill description says so whenever this applies. Here usage is compared by each move's position in djab.gg's usage order.
 
 ### Sidesteps
 

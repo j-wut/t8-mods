@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     result = subprocess.run([str(exe), "law"], timeout=120)
     drill = Path(tmp, "drills", "law_string_defense.drill.txt").read_text()
     assert result.returncode == 0
-    assert "b+2,3,4: low parry hit 2" in drill and "character:    law" in drill
+    assert "b+2,3,4 (" in drill and "low parry hit 2" in drill and "character:    law" in drill
     print("drill written")
 
     # Without arguments the window has to open, not an error box.
