@@ -31,9 +31,9 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     for _ in range(2):
         result = subprocess.run([str(exe), "law", "--load", "--out", str(folder)], timeout=120)
         assert result.returncode == 0
-    names = sorted(p.name.split("_2")[0] for p in folder.iterdir())
+    names = sorted(p.name for p in folder.iterdir())
     assert names == ["_autosave_enabled", "_autosave_law.drill.txt",
-                     "law_string_defense.drill.txt", "law_string_defense"], names
+                     "law_string_defense.drill.txt", "law_string_defense_2.drill.txt"], names
     print("drill set to load by itself")
 
     # Without arguments the window has to open, not an error box.
