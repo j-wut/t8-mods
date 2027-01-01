@@ -186,6 +186,10 @@ class Analyzer:
             return no("has a step that is not an attack")
         if any(level not in KNOWN for s in steps for level in s["levels"]):
             return no("has a throw or unblockable hit")
+        # Nothing warns the defender before the opener, so a fast low one is a
+        # guess by itself and the rest of the string does not matter.
+        if steps[0]["levels"][0] == "l" and (steps[0]["startup"] or 0) < self.settings.react_frames:
+            return no("starts with an unreactable low")
 
         answers, mixup = [], None
         for hit in range(2, len(chain) + 1):

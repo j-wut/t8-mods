@@ -93,6 +93,14 @@ class Filter(unittest.TestCase):
         self.assertEqual(self.judge(moves, "1,1").mixup_hit, 3)
         self.assertFalse(self.judge(moves, "1,1").included)
 
+    def test_unreactable_low_opener_is_left_out(self):
+        moves = {"db+4": move(None, "l", 20, rank=1),
+                 "db+4,1": move("db+4", "h", 20, win(20, 20), 2, -14)}
+        self.assertEqual(self.judge(moves, "db+4,1").reason, "starts with an unreactable low")
+        self.assertTrue(self.judge(moves, "db+4,1", react_frames=20).included)
+        moves["db+4"]["levels"] = ["sl"]    # a special low is blocked standing
+        self.assertTrue(self.judge(moves, "db+4,1").included)
+
     def test_duck_needs_an_escapable_high(self):
         moves = {"1": move(None, "m", 10, rank=1), "1,2": move("1", "h", 12, win(10, 10), 2)}
         self.assertEqual(self.judge(moves, "1,2").answers[0].kind, "duck")

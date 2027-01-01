@@ -26,7 +26,7 @@ Strings are taken in djab.gg's usage order (GoD+ ranked play) and walked hit by 
 
 - **Kept:** you can duck a high, low parry a low, jab through a gap, sidestep a hit, fuzzy guard, or block it all and punish the last hit.
 - **Kept with earlier counterplay:** the string reaches a mid/low 50/50, but an earlier hit can be ducked, parried, interrupted or sidestepped. Law's `b+2,3,4` and `b+2,3,d+4` (Junkyard) are kept because hit 2 can be low parried.
-- **Left out:** a mid/low 50/50 with nothing before it, strings with a throw or unblockable, strings that only need blocking and leave nothing to punish, and strings that need heat or a stance the recording can't enter.
+- **Left out:** a mid/low 50/50 with nothing before it, strings that start with a low too fast to react to, strings with a throw or unblockable, strings that only need blocking and leave nothing to punish, and strings that need heat or a stance the recording can't enter.
 
 Two settings decide the close calls:
 
