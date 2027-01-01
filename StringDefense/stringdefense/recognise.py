@@ -1,0 +1,200 @@
+"""Works out which moves and strings a practice recording plays."""
+from dataclasses import dataclass
+
+from . import notation
+
+CROUCH = 15         # frames of holding down that count as crouching
+RISE = 12           # a while-standing move comes this soon after that
+SIDESTEP = 30       # a sidestep move comes this soon after the tap
+CHORD = 2           # buttons this close together are one press
+MOTION = 30         # frames for the directions of f,F and the like
+HELD = 8            # frames for a hopkick to count as UF instead of uf
+LATE = 10           # slack after the last cancel frame, still too early for a new move
+NO_WINDOW = 40      # cancel window for moves the site has none for
+DOWN = {"d", "db", "df"}
+
+
+@dataclass
+class Press:
+    time: int
+    direction: str
+    buttons: str
+    run: int            # which direction run it is in
+
+
+@dataclass
+class Found:
+    move_id: str = ""   # empty if the press isn't a known move
+    press: str = ""
+    stance: str = ""    # the string went into a stance, so the rest is unknown
+
+
+def timeline(events):
+    """(button presses, [[direction, start, end]]) of a recording."""
+    runs, presses, held, now, last = [], [], set(), 0, None
+    for direction, buttons, frames, *_ in events:
+        if runs and runs[-1][0] == direction:
+            runs[-1][2] = now + frames
+        else:
+            runs.append([direction, now, now + frames])
+        down = set() if buttons == "." else set(buttons.split("+"))
+        new = down - held
+        if new:
+            if last and now - last.time <= CHORD and set(last.buttons.split("+")) <= down:
+                last.buttons = "+".join(sorted(set(last.buttons.split("+")) | new))
+            else:
+                last = Press(now, direction, "+".join(sorted(new)), len(runs) - 1)
+                presses.append(last)
+        held, now = down, now + frames
+    return presses, runs
+
+
+class Recogniser:
+    def __init__(self, moves):
+        self.moves = moves
+        self.openers, self.children = [], {}
+        for move_id, move in moves.items():
+            if move["conditions"]:
+                continue
+            try:
+                steps = notation.parse_inputs(",".join(i.strip(",") for i in move["inputs"]))
+            except notation.NotationError:
+                continue
+            if move["parent"]:
+                self.children.setdefault(move["parent"], []).append((move_id, steps))
+            elif move["situation"] in notation.SETUPS and steps[-1][1] != ".":
+                self.openers.append((move_id, move["situation"], steps))
+        # The longest input wins, so f,F+2 is not read as f+2.
+        self.openers.sort(key=lambda o: -len(o[2]))
+
+    def moves_in(self, events):
+        """What the recording does, as the last move of each string."""
+        presses, runs = timeline(events)
+        found, index = [], 0
+        while index < len(presses):
+            opener, used = self._opener(presses, runs, index)
+            if not opener:
+                press = presses[index]
+                text = press.buttons if press.direction == "n" else f"{press.direction}+{press.buttons}"
+                found.append(Found(press=text))
+                index += 1
+                continue
+            move, start = opener, presses[index].time
+            index += used
+            while index < len(presses):
+                child = self._follow_up(move, start, presses, index)
+                if not child:
+                    break
+                move, start, used = child
+                index += used
+            stance = self._stance(move, start, presses, index, runs)
+            found.append(Found(move, stance=stance))
+            if stance:
+                break
+        return found
+
+    def _opener(self, presses, runs, index):
+        press = presses[index]
+        before = press.time
+        situations = ["standing"]
+        crouched = 0
+        past = runs[:press.run + 1]
+        if press.direction not in DOWN | {"n"} and before - past[-1][1] <= 1:
+            past = past[:-1]    # straight from crouching, such as FC.uf+4
+        for direction, start, end in reversed(past):
+            if direction not in DOWN:
+                break
+            crouched += min(end, before) - start
+        if crouched >= CROUCH:
+            situations.insert(0, "FC")
+        elif press.direction == "n" and press.run:
+            direction, start, end = runs[press.run - 1]
+            if direction in DOWN and end - start >= CROUCH and before - end <= RISE:
+                situations.insert(0, "ws")
+            elif direction in ("u", "d") and end - start < HELD and 3 <= before - end <= SIDESTEP:
+                situations.insert(0, "SS")
+        for situation in situations:
+            for loose in (False, True):
+                matches = []
+                for move_id, where, steps in self.openers:
+                    used = where == situation and self._matches(steps, presses, runs, index, loose)
+                    if used:
+                        matches.append((move_id, steps, used))
+                if matches:
+                    size = len(matches[0][1])
+                    matches = [m for m in matches if len(m[1]) == size]
+                    run = runs[presses[index + matches[0][2] - 1].run]
+                    held = run[2] - press.time >= HELD
+                    matches.sort(key=lambda m: m[1][-1][2] != held)
+                    return matches[0][0], matches[0][2]
+                if situation != "FC":
+                    break       # only crouching lets a plain button ignore the direction
+        return None, 0
+
+    def _matches(self, steps, presses, runs, index, loose):
+        """How many presses an opener's input takes from here, or 0."""
+        first = next(i for i, s in enumerate(steps) if s[1] != ".")
+        press = presses[index]
+        direction, buttons, _ = steps[first]
+        if press.buttons != buttons:
+            return 0
+        if press.direction != direction and not (loose and direction == "n" and press.direction in DOWN):
+            return 0
+        # Directions before the button, walking back through the stick.
+        run = press.run - 1
+        for number in range(first - 1, -1, -1):
+            wanted = steps[number][0]
+            if wanted == steps[number + 1][0] == "n":
+                continue
+            if wanted != "n":
+                while run >= 0 and runs[run][0] == "n":
+                    run -= 1
+            if run < 0 or runs[run][0] != wanted or press.time - runs[run][2] > MOTION:
+                return 0
+            run -= 1
+        # Presses that belong to the opener itself, such as f+2~1.
+        for offset, (direction, buttons, _) in enumerate(steps[first + 1:], 1):
+            if index + offset >= len(presses):
+                return 0
+            after = presses[index + offset]
+            if (after.buttons != buttons or direction not in ("n", after.direction)
+                    or after.time - presses[index + offset - 1].time > 10):
+                return 0
+        return len(steps) - first
+
+    def _window(self, move_id):
+        window = self.moves[move_id]["window"]
+        return (window["earliest"], window["latest"]) if window else (0, NO_WINDOW)
+
+    def _follow_up(self, parent, start, presses, index):
+        """(move, its start, presses used) for a press that continues a string."""
+        press, options = presses[index], []
+        for move_id, steps in self.children.get(parent, []):
+            following = presses[index + 1:index + len(steps)]
+            if steps[0][1] != press.buttons or [p.buttons for p in following] != [s[1] for s in steps[1:]]:
+                continue
+            earliest, latest = self._window(move_id)
+            if press.time - start > latest + LATE:
+                continue
+            direction = steps[0][0]
+            if direction == press.direction or direction == "n":
+                options.append((-len(steps), direction != press.direction, move_id,
+                                max(press.time, start + earliest)))
+        if not options:
+            return None
+        size, _, move_id, begins = min(options)
+        return move_id, begins, -size
+
+    def _stance(self, move, start, presses, index, runs):
+        """The stance a held direction leads to after a string, if it goes on."""
+        if index >= len(presses):
+            return ""
+        for move_id, steps in self.children.get(move, []):
+            if any(buttons != "." for _, buttons, _ in steps):
+                continue
+            latest = self._window(move_id)[1]
+            for direction, begins, _ in runs:
+                if direction == steps[0][0] and start < begins <= start + latest + LATE \
+                        and begins < presses[index].time:
+                    return move_id
+        return ""

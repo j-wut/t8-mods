@@ -294,6 +294,22 @@ class Analyzer:
         answers.sort(key=lambda a: not a.sure)   # guesses go last
         return Verdict(move_id, True, answers=answers)
 
+    def single(self, move_id):
+        """The defense against one move on its own, as (answer, note)."""
+        move, cfg = self.moves[move_id], self.settings
+        levels, block = move["levels"], move["block"]
+        if not levels:
+            return "", "not an attack"
+        if any(level not in KNOWN for level in levels):
+            return "", "a throw or unblockable"
+        punish = block is not None and block <= -cfg.punish_frames
+        ending = f" and punish ({block} on block)" if punish else ""
+        if levels[0] == "l":
+            if (move["startup"] or 0) >= cfg.low_frames:
+                return f"reactable low ({move['startup']} frames), block low{ending}", ""
+            return f"block low{ending}", f"too fast to react to ({move['startup']} frames)"
+        return f"block{ending}", "" if punish else "nothing to punish on block"
+
     def reactable_lows(self):
         """Single lows with known usage that are slow enough to block on reaction."""
         found = []

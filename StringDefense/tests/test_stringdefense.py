@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import random
 import sys
 import tempfile
@@ -12,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import generate
-from stringdefense import autoload, djab, install, library, notation, opendojo
+from stringdefense import autoload, djab, install, library, notation, opendojo, recognise
 from stringdefense.analysis import Analyzer, Settings
 from stringdefense.page_data import PageFormatError, route_matches
 
@@ -309,6 +310,44 @@ class CommandLine(unittest.TestCase):
         self.assertIn("recordings:   1\n", text)
 
 
+class Solve(unittest.TestCase):
+    MOVES = {k: dict(v, inputs=[k.rsplit(",", 1)[-1]]) for k, v in JUNKYARD.items()}
+
+    def recognised(self, events):
+        found = recognise.Recogniser(self.MOVES).moves_in(events)
+        return [f.move_id or f.press for f in found]
+
+    def test_reads_strings_from_hand_made_inputs(self):
+        # Down is held from hit 3 on, and the recording starts with a walk.
+        string = [("f", ".", 20), ("n", ".", 9), ("b", "2", 4), ("b", ".", 9), ("n", "3", 3),
+                  ("n", ".", 18), ("n", "4", 5), ("n", ".", 50)]
+        self.assertEqual(self.recognised(string), ["b+2,3,4"])
+        self.assertEqual(self.recognised(string + string[2:5] + [("n", ".", 60)]), ["b+2,3,4", "b+2,3"])
+        # Too late for the string, so the 3 is a move of its own.
+        self.assertEqual(self.recognised([("b", "2", 4), ("n", ".", 80), ("n", "3", 3)]), ["b+2", "3"])
+        self.assertEqual(self.recognised([("n", ".", 30)]), [])
+
+    def test_solves_a_drill_made_in_the_game(self):
+        recordings = [
+            opendojo.Recording("slot 1", [("b", "2", 3), ("n", ".", 12), ("n", "3", 3), ("n", ".", 15),
+                                          ("n", "4", 3), ("n", ".", 40)]),
+            opendojo.Recording("slot 2", [("b", "2", 3), ("n", ".", 60), ("d", "1+2", 3)]),
+            opendojo.Recording("slot 3", [("n", ".", 60)])]
+        drill = opendojo.Drill("mine", "jack8", recordings=recordings)
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIsNone(generate.solve(drill, tmp))
+            Path(tmp, "jack-8.json").write_text(json.dumps(
+                {"version": djab.CACHE_VERSION, "slug": "jack-8", "name": "Jack-8", "moves": self.MOVES}))
+            solved = generate.solve(drill, tmp)
+        self.assertEqual([(s.number, s.string, s.answer) for s in solved], [
+            (1, "b+2,3,4", "low parry hit 2"), (2, "b+2", "block"), (2, "d+1+2", ""), (3, "slot 3", "")])
+        self.assertIn("no attacks", solved[3].note)
+
+    def test_crouching_moves_are_pressed_while_holding_down(self):
+        events = notation.string_events([("1", None)], "FC")
+        self.assertEqual([e[:2] for e in events[1:3]], [("d", "."), ("d", "1")])
+
+
 class Autoload(unittest.TestCase):
     def test_backs_up_the_old_drill_and_replaces_it(self):
         now = datetime(2027, 1, 2, 3, 4, 5)
@@ -451,7 +490,7 @@ class WindowTest(unittest.TestCase):
             self.assertEqual(window.selected().drill.name, "new")
             self.assertEqual(str(window.use["state"]), "disabled")
             row = window.solutions.get_children()[0]
-            self.assertEqual(window.solutions.item(row, "values")[2], "duck hit 2 and punish")
+            self.assertEqual(window.solutions.item(row, "values")[3], "duck hit 2 and punish")
             other = next(r for r, s in window.saved.items() if s.drill.name == "old")
             window.drills.selection_set(other)
             root.update()
@@ -465,6 +504,40 @@ class WindowTest(unittest.TestCase):
             again = gui.Window(root, tmp, fake)
             self.assertEqual((again.game.get(), again.character.get(), again.count.get()),
                              (str(game), "Devil Jin", "16"))
+
+
+class FetchTest(unittest.TestCase):
+    def test_downloads_once_and_solves_when_asked(self):
+        root = tk_root()
+        self.addCleanup(root.destroy)
+        from stringdefense import gui
+        calls, known = [], []
+
+        def solve(drill):
+            return [library.Solution("1,2", answer="solved")] if known else None
+
+        def get_data(character, log):
+            calls.append(character)
+            known.append(character)
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(install, "find_game", lambda: Path(tmp)):
+            folder = install.drills_folder(tmp)
+            folder.mkdir(parents=True)
+            (folder / "mine.drill.txt").write_text(opendojo.encode(opendojo.Drill(
+                "mine", "bryan", recordings=[opendojo.Recording("x", [("n", "1", 3)])])))
+            window = gui.Window(root, tmp, None, solve, get_data)
+            self.assertEqual(calls, [])     # nothing is downloaded unasked
+            self.assertTrue(window.fetch.winfo_manager())
+            window.fetch.invoke()
+            deadline = time.monotonic() + 10
+            while window.busy and time.monotonic() < deadline:
+                root.update()
+                time.sleep(0.01)
+            self.assertEqual(calls, ["bryan"])
+            self.assertFalse(window.fetch.winfo_manager())
+            row = window.solutions.get_children()[0]
+            self.assertEqual(window.solutions.item(row, "values")[3], "solved")
 
 
 class Writer(unittest.TestCase):

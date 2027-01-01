@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import opendojo
+from .recognise import Found, Recogniser
 
 ACTIVE = "_autosave_"    # OpenDojo loads _autosave_<character>.drill.txt by itself
 MAX_BYTES = 4 * 1024 * 1024    # OpenDojo's own limit
@@ -14,6 +15,7 @@ MAX_BYTES = 4 * 1024 * 1024    # OpenDojo's own limit
 SHORT = {"duck": "duck hit {} and punish", "parry": "low parry hit {}",
          "interrupt": "jab before hit {}", "step": "sidestep hit {}",
          "fuzzy": "fuzzy guard hit {}", "punish": "block it all and punish", "low": "block low"}
+LABEL = re.compile(rf"(.+): ({'|'.join(SHORT)}) (\d+)")
 
 
 @dataclass
@@ -32,6 +34,7 @@ class Solution:
     answer: str = ""
     others: list = field(default_factory=list)
     note: str = ""
+    number: int = 0     # which recording of the drill it belongs to
 
 
 def read(path):
@@ -94,6 +97,46 @@ def saved_drills(folder):
     return sorted(listed, key=lambda s: s.when, reverse=True)
 
 
+def solve(drill, analyzer, usage_of):
+    """Works out the answers from frame data, whoever made the drill.
+
+    `usage_of(move id)` gives the text for the usage column.
+    """
+    recogniser, out = Recogniser(analyzer.moves), []
+    for number, rec in enumerate(drill.recordings, 1):
+        label = LABEL.fullmatch(rec.name)
+        if label and label[1] in analyzer.moves:
+            found = [Found(label[1])]
+        else:
+            found = recogniser.moves_in(rec.events)
+            if not any(f.move_id for f in found) and rec.name in analyzer.moves:
+                found = [Found(rec.name)]
+        if not found:
+            out.append(Solution(rec.name, note="no attacks in this recording", number=number))
+        for f in found:
+            if not f.move_id:
+                out.append(Solution(f.press, note="not a move the frame data has", number=number))
+                continue
+            solution = Solution(f.move_id, usage_of(f.move_id), number=number)
+            if len(analyzer.chain(f.move_id)) < 2:
+                solution.answer, solution.note = analyzer.single(f.move_id)
+            else:
+                verdict = analyzer.judge(f.move_id)
+                if verdict.answers:
+                    solution.answer = verdict.answers[0].text
+                    solution.others = [a.text for a in verdict.answers[1:3]]
+                    solution.note = "; ".join(a.caveat for a in verdict.answers[:3] if a.caveat)
+                elif verdict.reason.startswith("block only"):
+                    solution.answer, solution.note = "block it all", "nothing to punish on block"
+                else:
+                    solution.answer, solution.note = verdict.reason, "no solution"
+            if f.stance:
+                solution.note = "; ".join(filter(None, [
+                    solution.note, "goes into a stance, what follows isn't solved"]))
+            out.append(solution)
+    return out
+
+
 def solutions(drill):
     """The answer to each recording, as far as the file says."""
     described = {}
@@ -102,16 +145,17 @@ def solutions(drill):
         if match:
             described[match[1]] = match[2], match[3]
     out = []
-    for rec in drill.recordings:
-        label = re.fullmatch(rf"(.+): ({'|'.join(SHORT)}) (\d+)", rec.name)
+    for number, rec in enumerate(drill.recordings, 1):
+        label = LABEL.fullmatch(rec.name)
         string = label[1] if label else rec.name
         if string in described:
             usage, text = described[string]
             notes = re.findall(r" \[([^\]]+)\]", text)
             answer, *others = re.sub(r" \[[^\]]+\]", "", text).split(" or ")
-            out.append(Solution(string, usage, answer, others, "; ".join(notes)))
+            out.append(Solution(string, usage, answer, others, "; ".join(notes), number))
         elif label:
-            out.append(Solution(string, answer=SHORT[label[2]].format(label[3])))
+            out.append(Solution(string, answer=SHORT[label[2]].format(label[3]), number=number))
         else:
-            out.append(Solution(string, note="no solution saved with this drill"))
+            out.append(Solution(string, note="no solution saved with this drill",
+                                number=number))
     return out

@@ -15,7 +15,7 @@ import random
 import sys
 from pathlib import Path
 
-from stringdefense import autoload, djab, notation, opendojo
+from stringdefense import autoload, djab, library, notation, opendojo
 from stringdefense.analysis import Analyzer, Settings
 from stringdefense.page_data import PageFormatError
 
@@ -117,6 +117,36 @@ def describe(verdict, shares):
     return f"{verdict.move_id} ({'~' if estimated else ''}{share * 100:.2g}%): {' or '.join(parts)}"
 
 
+def site_slug(character):
+    """djab.gg's id for an OpenDojo character id."""
+    return {v: k for k, v in CHARACTER_IDS.items()}.get(character, character.replace("_", "-"))
+
+
+def solve(drill, cache=HERE / "cache"):
+    """The answers to a saved drill, or None without the character's data."""
+    slug = site_slug(drill.character)
+    data = djab.cached(slug, cache)
+    if not data:
+        return None
+    shares = usage_shares(data["moves"])
+
+    def usage_of(move_id):
+        share, estimated = shares.get(move_id, (None, False))
+        return "" if share is None else f"{'~' if estimated else ''}{share * 100:.2g}%"
+
+    settings = Settings(steppable=frozenset(load_steppable().get(slug, [])))
+    return library.solve(drill, Analyzer(data["moves"], settings), usage_of)
+
+
+def get_data(character, log, cache=HERE / "cache", fetch=djab.fetch_page):
+    """Downloads the data for a saved drill's character unless it is there."""
+    try:
+        data, _ = djab.load(site_slug(character), cache, False, fetch)
+        log(f"Got the data for {data['name']}")
+    except (PageFormatError, OSError) as err:
+        log(f"Couldn't get data for {character}: {err}")
+
+
 def write_drills(data, groups, out_dir):
     """Saves each drill under the next free number, so older ones are kept."""
     out_dir = Path(out_dir)
@@ -198,7 +228,8 @@ def main(argv=None, fetch=djab.fetch_page):
     argv = sys.argv[1:] if argv is None else argv
     if not argv:
         from stringdefense import gui
-        return gui.run(HERE, functools.partial(generate, load=True, list_strings=False))
+        return gui.run(HERE, functools.partial(generate, load=True, list_strings=False),
+                       solve, get_data)
     defaults = Settings()
     parser = argparse.ArgumentParser(description="Generate OpenDojo string defense drills.")
     parser.add_argument("characters", nargs="+", help="names as in djab.gg links, e.g. law devil-jin")

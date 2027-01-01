@@ -18,10 +18,15 @@ CHARACTERS = [
 
 
 class Window:
-    """`generate(character, out, count, refresh, log)` does the work."""
+    """`generate(character, out, count, refresh, log)` does the work.
 
-    def __init__(self, root, home, generate):
+    `solve(drill)` gives a drill's solutions or None if it needs the data that
+    `get_data(character, log)` downloads.
+    """
+
+    def __init__(self, root, home, generate, solve=lambda drill: None, get_data=None):
         self.root, self.generate = root, generate
+        self.solve, self.get_data = solve, get_data
         self.settings_path = Path(home) / "settings.json"
         self.messages = queue.Queue()
         settings = self.load_settings()
@@ -33,7 +38,7 @@ class Window:
         self.refresh = tk.BooleanVar(value=False)
 
         root.title("StringDefense")
-        root.geometry("1160x720")
+        root.geometry("1240x740")
         root.minsize(760, 600)
         frame = ttk.Frame(root, padding=14)
         frame.pack(fill="both", expand=True)
@@ -71,11 +76,14 @@ class Window:
             ("strings", "Strings", 70), ("saved", "Saved", 140)])
         self.drills.bind("<<TreeviewSelect>>", lambda _: self.show_solutions())
         self.drills.bind("<Double-1>", self.double_click)
-        self.solutions_title = ttk.Label(frame, text="Solutions")
-        self.solutions_title.grid(row=7, column=0, columnspan=3, sticky="w", pady=(10, 4))
+        bar = ttk.Frame(frame)
+        bar.grid(row=7, column=0, columnspan=3, sticky="ew", pady=(10, 4))
+        self.solutions_title = ttk.Label(bar, text="Solutions")
+        self.solutions_title.pack(side="left")
+        self.fetch = ttk.Button(bar, command=self.fetch_data)
         self.solutions = self.table(frame, 8, 8, [
-            ("string", "String", 130), ("usage", "Usage", 90), ("answer", "Solution", 430),
-            ("others", "Also works", 260), ("note", "Note", 190)])
+            ("number", "#", 50), ("string", "String", 130), ("usage", "Usage", 90), ("answer", "Solution", 430),
+            ("others", "Also works", 260), ("note", "Note", 260)])
 
         box = ttk.Frame(frame)
         box.grid(row=9, column=0, columnspan=3, sticky="ew", pady=(10, 0))
@@ -141,9 +149,18 @@ class Window:
         self.solutions_title.config(
             text=f"Solutions: {self.drills.item(self.drills.selection()[0], 'values')[1]}"
             if saved else "Solutions")
-        for s in library.solutions(saved.drill) if saved else []:
+        solved = self.solve(saved.drill) if saved else []
+        self.fetch.pack_forget()
+        if solved is None:
+            solved = library.solutions(saved.drill)
+            if self.get_data and saved.drill.character != "unknown":
+                who = saved.drill.character.replace("_", " ").title()
+                self.fetch.config(text=f"Download {who}'s data and solve",
+                                  state="disabled" if self.busy else "normal")
+                self.fetch.pack(side="right")
+        for s in solved:
             self.solutions.insert("", "end", values=(
-                s.string, s.usage, s.answer, " or ".join(s.others), s.note))
+                s.number, s.string, s.usage, s.answer, " or ".join(s.others), s.note))
         self.update_use_button()
 
     def update_use_button(self):
@@ -223,18 +240,31 @@ class Window:
             self.write("Strings must be a number, 1 or more.")
             return
         self.save_settings(game, int(count))
+        self.before = {s.path for s in library.saved_drills(install.drills_folder(game))}
+        self.run(self.generate, self.character.get(), install.drills_folder(game), int(count),
+                 self.refresh.get())
+
+    def fetch_data(self):
+        """Gets the selected drill's character, once: it is cached after that."""
+        saved = self.selected()
+        if not saved or self.busy:
+            return
+        self.clear()
+        self.before = set(self.saved[row].path for row in self.saved)
+        self.run(self.get_data, saved.drill.character)
+
+    def run(self, task, *job):
         self.busy = True
         self.button.config(state="disabled")
+        self.fetch.config(state="disabled")
         self.update_use_button()
-        self.before = {s.path for s in library.saved_drills(install.drills_folder(game))}
-        job = (self.character.get(), install.drills_folder(game), int(count), self.refresh.get())
-        threading.Thread(target=self.work, args=job, daemon=True).start()
+        threading.Thread(target=self.work, args=(task, *job), daemon=True).start()
         self.root.after(50, self.poll)
 
-    def work(self, *job):
+    def work(self, task, *job):
         """Runs off the window's thread, so it only talks through the queue."""
         try:
-            self.generate(*job, self.messages.put)
+            task(*job, self.messages.put)
         except Exception as err:    # keep the window usable whatever went wrong
             self.messages.put(f"Something went wrong: {err!r}")
         self.messages.put(None)
@@ -258,8 +288,8 @@ class Window:
             self.write(line)
 
 
-def run(home, generate):
+def run(home, *tasks):
     root = tk.Tk()
-    Window(root, home, generate)
+    Window(root, home, *tasks)
     root.mainloop()
     return 0

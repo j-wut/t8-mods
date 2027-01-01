@@ -75,6 +75,15 @@ def extract(html):
             "ranks": doc.get("ranks"), "fetched": time.strftime("%Y-%m-%d"), "moves": moves}
 
 
+def cached(slug, cache_dir):
+    """The saved data, or None. Never downloads."""
+    try:
+        data = json.loads((Path(cache_dir) / f"{slug}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if data.get("version") == CACHE_VERSION else None
+
+
 def load(slug, cache_dir, refresh=False, fetch=fetch_page):
     """Returns (data, came_from_cache)."""
     path = Path(cache_dir) / f"{slug}.json"

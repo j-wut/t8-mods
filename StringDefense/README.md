@@ -6,7 +6,9 @@ Generates [OpenDojo](https://github.com/sirmammingtonham/opendojo) drills for de
 
 Double-click `StringDefense.exe`. It finds the TEKKEN 8 folder of a Steam install by itself, or you can pick it with Browse. Choose a character and press Generate, and the drills are saved to OpenDojo's `Polaris\Binaries\Win64\opendojo` folder. Older drills are kept, and new ones get the next number.
 
-**Saved drills** lists every drill in that folder, including ones you made in OpenDojo. Pick one to see the solution for each string. Solutions come from the drill file, so drills this program didn't make have none.
+**Saved drills** lists every drill in that folder, including ones you made in OpenDojo. Pick one to see the solution for each string.
+
+Drills you recorded yourself are solved too: the strings are recognised from the recorded inputs, and several strings in one recording get a row each. This needs the character's data, so for a character you haven't generated a drill for, press the download button above the solutions once. Moves from a stance, heat or a knockdown can't be recognised from the inputs.
 
 **The active drill** of a character loads by itself the next time you practice against them. A new drill becomes the active one (the first, if you made several), and Make active or a double-click swaps to another. This uses OpenDojo's autosave, so the program turns that setting on.
 

@@ -56,6 +56,8 @@ def string_events(steps, situation="standing"):
             if target > since_press:
                 events.append(("n", ".", target - since_press))
         for number, (direction, buttons, held) in enumerate(parse_inputs(inputs)):
+            if situation == "FC" and not index and not number and direction == "n":
+                direction = "d"     # letting go of down would stand up
             if number and direction != "n" and events[-1][0] == direction:
                 events.append(("n", ".", TAP))    # f,F needs a release between
             events.append((direction, buttons, TAP))
