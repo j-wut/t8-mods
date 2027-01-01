@@ -135,7 +135,7 @@ class Analyzer:
         return not (previous["levels"] and previous["levels"][-1] == "l" and move["combo"] is not None)
 
     def _caveat(self, move_id, beaten_by):
-        """None if an answer to this move loses to a follow-up that is really used."""
+        """None if a parry of this move loses to a follow-up that is really used."""
         limit = self._usage(move_id) * self.settings.rare_ratio
         if any(self._usage(o) >= limit for o in beaten_by):
             return None
@@ -157,11 +157,10 @@ class Analyzer:
         tracking = [o for o in self.children.get(previous_id, [])
                     if o != move_id and o not in cfg.steppable and not linear(o)
                     and self.moves[o]["jail"] is None]
-        note = self._caveat(move_id, tracking)
-        if note is None:
+        if tracking:
             return None
         text = f"sidestep hit {hit}" if sure else f"sidestep hit {hit} (tracking not checked)"
-        return Answer("step", hit, text, note, sure)
+        return Answer("step", hit, text, sure=sure)
 
     def _answer(self, move_id, previous_id, hit):
         """The defender's way out at this hit, if there is one."""
@@ -169,29 +168,27 @@ class Analyzer:
         level = move["levels"][0]
         others = [o for o in self.children.get(previous_id, []) if o != move_id]
 
-        def caveat(beaten_by):
-            return self._caveat(move_id, beaten_by)
-
         if not self._escapable(move_id, previous_id):
             return None
         others_mid = [o for o in others if "m" in self.moves[o]["levels"]
                       and not self._separate(o, move_id)]
+        # Blocking standing loses to the low, so the defender has to commit and
+        # may play the odds. Ducks, jabs and steps are a choice over a safe
+        # block, so a follow-up that beats them rules them out, however rare.
         if level == "l":
-            note = caveat(others_mid)
+            note = self._caveat(move_id, others_mid)
             if note is not None:
                 return Answer("parry", hit, f"low parry hit {hit}", note)
-        if level == "h" and "m" not in move["levels"] and not self._catches_duck(move_id):
-            note = caveat(others_mid)
-            if note is not None:
-                return Answer("duck", hit, f"duck hit {hit} and punish", note)
+        if level == "h" and "m" not in move["levels"] and not others_mid \
+                and not self._catches_duck(move_id):
+            return Answer("duck", hit, f"duck hit {hit} and punish")
         if level in STANDING_BEATS and (move["free"] or 0) >= cfg.interrupt_frames \
                 and not move["armor"] and not move["airborne"]:
             faster = [o for o in others if (self.moves[o]["free"] or 0) < cfg.interrupt_frames
                       or self.moves[o]["armor"] or self.moves[o]["airborne"]
                       or self.moves[o]["levels"][0] == "l"]
-            note = caveat(faster)
-            if note is not None:
-                return Answer("interrupt", hit, f"jab before hit {hit} ({move['free']} frame gap)", note)
+            if not faster:
+                return Answer("interrupt", hit, f"jab before hit {hit} ({move['free']} frame gap)")
         return None
 
     def judge(self, move_id):

@@ -132,7 +132,9 @@ class Filter(unittest.TestCase):
         def answers(move_id):
             return [(a.kind, a.hit) for a in self.judge(moves, move_id).answers]
 
-        self.assertEqual(answers("1,1,2"), [("duck", 3)])
+        # Ducking hit 3 instead loses to 1,1,1, which looks the same. It is
+        # rarer, but blocking is safe, so there is no reason to guess.
+        self.assertEqual(answers("1,1,2"), [])
         self.assertEqual(answers("1,1,1"), [("punish", 3)])
         self.assertEqual(answers("1,1"), [])
         # Without the mid, the whiffs can be punished.

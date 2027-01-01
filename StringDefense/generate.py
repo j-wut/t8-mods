@@ -191,8 +191,8 @@ def main(argv=None, fetch=djab.fetch_page):
     parser.add_argument("--low-frames", type=int, default=defaults.low_frames,
                         help="lows at least this slow count as reactable (default %(default)s)")
     parser.add_argument("--rare-ratio", type=float, default=defaults.rare_ratio,
-                        help="ignore a follow-up used less than this share of the string when "
-                             "picking counterplay, 0 ignores none (default %(default)s)")
+                        help="when low parrying, ignore a mid follow-up used less than this "
+                             "share of the string, 0 ignores none (default %(default)s)")
     parser.add_argument("--step-frames", type=int, default=defaults.step_frames,
                         help="free frames needed to sidestep a hit, 0 for only the steps in "
                              "steppable.json (default %(default)s)")

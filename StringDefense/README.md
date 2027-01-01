@@ -34,8 +34,9 @@ Every string with usage data (GoD+ ranked play) is walked hit by hit, assuming t
 
 - **Kept:** you can duck a high, low parry a low, jab through a gap, sidestep a hit, fuzzy guard, or block it all and punish the last hit.
 - **Kept with earlier counterplay:** the string reaches a mid/low 50/50, but an earlier hit can be ducked, parried, interrupted or sidestepped. Law's Junkyard Kick (`b+2,3,4`) is kept because hit 2 can be low parried.
-- **The earliest answer wins:** the first duck, low parry, jab or confirmed sidestep that no common follow-up beats is the answer, and nothing after it is looked at. Strings that differ only after that point, such as `b+2,3,4` and `b+2,3,d+4`, are drilled once, as the most used one with their usage added up.
-- **Ducks need time to punish:** ducking a high is not an answer if the string has a mid follow-up that lands within 30 frames of it, however rare. Law's `1,1,2` is answered by ducking hit 3, because `1,1,1` catches a duck on hit 2.
+- **The earliest answer wins:** the first duck, low parry, jab or confirmed sidestep that holds up under the rules below is the answer, and nothing after it is looked at. Strings that differ only after that point, such as `b+2,3,4` and `b+2,3,d+4`, are drilled once, as the most used one with their usage added up.
+- **Ducks need time to punish:** ducking a high is not an answer if the string has a mid follow-up that lands within 30 frames of it, however rare. Law's `1,1,1` catches a duck on the second jab this way.
+- **No needless guesses:** a duck, jab or sidestep is not an answer if another follow-up beats it and can't be told apart in time, however rare. Law's `1,1,2` is left out: ducking hit 3 loses to `1,1,1`, and blocking leaves nothing to punish.
 - **Left out:** a mid/low 50/50 with nothing before it, strings that start with a low too fast to react to, strings with a throw or unblockable, strings that only need blocking and leave nothing to punish, and strings that need heat or a stance the recording can't enter.
 
 Two settings decide the close calls:
@@ -43,9 +44,9 @@ Two settings decide the close calls:
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `--low-frames` | 25 | A low this slow or slower can be blocked on reaction, so it can't be half of a 50/50. Strings that open with a faster low are left out. |
-| `--rare-ratio` | 0.5 | When picking counterplay, ignore a follow-up that beats it if it is used less than this share of the string. `0` ignores none. |
+| `--rare-ratio` | 0.5 | When low parrying, ignore a mid follow-up that beats the parry if it is used less than this share of the string. `0` ignores none. |
 
-`--rare-ratio` matters for Junkyard: the low parry on hit 2 loses to the mid `b+2,1`, which is used much less. The drill description says so whenever this applies. Here usage is compared by each move's position in djab.gg's usage order.
+`--rare-ratio` matters for Junkyard: the low parry on hit 2 loses to the mid `b+2,1`, which is used much less. Low parries get this leeway because standing block loses to the low. The drill description says so whenever this applies. Here usage is compared by each move's position in djab.gg's usage order.
 
 ### Sidesteps
 
