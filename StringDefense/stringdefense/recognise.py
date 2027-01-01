@@ -106,10 +106,10 @@ class Recogniser:
             if direction not in DOWN:
                 break
             crouched += min(end, before) - start
-        if crouched >= notation.HALF_CROUCH:
-            situations.insert(0, "FC")
-        elif dash == "ws":
+        if dash == "ws":
             situations = ["ws"]
+        elif crouched >= notation.HALF_CROUCH:
+            situations.insert(0, "FC")
         elif dash:
             # A move of the dash itself. Only one written with its motion is
             # known here, a plain f+2 would be the wrong one.

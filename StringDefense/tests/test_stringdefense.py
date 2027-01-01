@@ -370,7 +370,8 @@ class Solve(unittest.TestCase):
         events = notation.string_events([("1", None)], "ws")
         self.assertEqual(events[1:3], [("d", ".", 6), ("n", "1", 2)])
         moves = {name: move(None, "m", 12, situation=where, inputs=[text]) for name, where, text in (
-            ("ws.1", "ws", "1"), ("ws.2", "ws", "2"), ("ws.4", "ws", "4"), ("b+1", "standing", "b+1"), ("f+1", "standing", "f+1"),
+            ("ws.1", "ws", "1"), ("ws.2", "ws", "2"), ("ws.4", "ws", "4"),
+            ("b+1", "standing", "b+1"), ("f+1", "standing", "f+1"),
             ("f+2", "standing", "f+2"), ("CD.1", "standing", "f,n,d,df+1"))}
 
         def inputs(who, button):
