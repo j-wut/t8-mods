@@ -370,7 +370,7 @@ class Solve(unittest.TestCase):
         events = notation.string_events([("1", None)], "ws")
         self.assertEqual(events[1:3], [("d", ".", 6), ("n", "1", 2)])
         moves = {name: move(None, "m", 12, situation=where, inputs=[text]) for name, where, text in (
-            ("ws.1", "ws", "1"), ("ws.2", "ws", "2"), ("b+1", "standing", "b+1"), ("f+1", "standing", "f+1"),
+            ("ws.1", "ws", "1"), ("ws.2", "ws", "2"), ("ws.4", "ws", "4"), ("b+1", "standing", "b+1"), ("f+1", "standing", "f+1"),
             ("f+2", "standing", "f+2"), ("CD.1", "standing", "f,n,d,df+1"))}
 
         def inputs(who, button):
@@ -381,16 +381,27 @@ class Solve(unittest.TestCase):
             press = next(i for i, e in enumerate(events) if e[1] != ".")
             return [e[0] for e in events[1:press + 1]], sum(e[2] for e in events[1:press])
 
-        # A crouch dash is quicker than holding down, if it has the move.
-        self.assertEqual(inputs("kazuya", "1"), (["f", "n", "d", "df", "f", "b"], 5))
-        self.assertEqual(inputs("king", "1"), (["f", "n", "d", "df", "f", "b"], 5))
-        self.assertEqual(inputs("nina", "1"), (["d", "df", "f", "b"], 3))
+        # A crouch dash is used where it is known to be quicker than holding down.
+        for who in ("kazuya", "king", "paul"):
+            self.assertEqual(inputs(who, "2"), (["d", "n"], 6))
+        self.assertEqual(inputs("nina", "1"), (["d", "df", "f", "n"], 3))
         self.assertEqual(inputs("bryan", "1"), (["d", "n"], 6))
         self.assertEqual(inputs("bryan", "2"), (["d", "df", "f", "b"], 3))
-        self.assertEqual(inputs("paul", "2"), (["d", "n"], 6))
+        self.assertEqual(inputs("reina", "4"), (["f", "n", "d", "df", "n"], 4))
         # A button with the f would be the dash's own move.
         for dash in notation.CROUCH_DASH.values():
-            self.assertTrue(all(motion.endswith(" f b") for motion in dash.values()))
+            self.assertFalse(any(motion.endswith("f") for motion in dash.values()))
+
+        def read_as(who, events):
+            return recognise.Recogniser(moves, who).moves_in(events)[0].move_id
+
+        # Back blocks early in a wavedash, and leads to crouching later.
+        def cancel(hold):
+            return [("f", ".", 1), ("n", ".", 1), ("d", ".", 1), ("df", ".", hold), ("b", ".", 1), ("b", "2", 2)]
+
+        self.assertEqual(read_as("kazuya", cancel(7)), "ws.2")
+        self.assertNotEqual(read_as("kazuya", cancel(2)), "ws.2")
+        self.assertEqual(read_as("feng", [("d", ".", 2), ("df", ".", 2), ("n", "1", 2)]), "ws.1")
         # Paul's qcf+2 is a move of the dash, not ws2 or f+2.
         read = recognise.Recogniser(moves, "paul")
         self.assertEqual(read.moves_in([("d", ".", 2), ("df", ".", 2), ("f", "2", 3)])[0].move_id, "")

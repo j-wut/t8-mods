@@ -21,21 +21,27 @@ SETUPS = {
     "SS": [("u", ".", TAP), ("n", ".", 8)],
 }
 
-# How characters with a crouch dash get while-standing moves out of it, by
-# button, with the last direction pressed together with the button. A button
-# pressed with the dash's f is the dash's own move, so it always goes with the
-# back after it. From https://wavu.wiki/t/Crouch and the characters' movelists
-# there, such as https://wavu.wiki/t/Nina_movelist. Moves that aren't listed
-# start from holding down.
-_FNDF = {"*": "f n d df f b"}
+# While-standing moves that come out of a crouch dash sooner than by holding down,
+# by button, with the last direction pressed together with the button. A button
+# pressed with the dash's f is the dash's own move, so the stick is let go or
+# pulled back first. Only inputs a source spells out are here, the rest hold down:
+#   nina    "any direction except f", https://wavu.wiki/t/Nina_movelist
+#   bryan   ws2 and ws4 with b+2 and b+4, https://wavu.wiki/t/Bryan_movelist
+#   reina   f,n,d,df,n,4, https://wavu.wiki/t/Reina_strategy
 CROUCH_DASH = {
-    "armor-king": _FNDF, "bob": _FNDF, "devil-jin": _FNDF, "heihachi": _FNDF, "hwoarang": _FNDF,
-    "jin": _FNDF, "kazuya": _FNDF, "king": _FNDF, "reina": _FNDF,
-    "nina": {"*": "d df f b"},
+    "nina": {"*": "d df f n"},
     "bryan": {"2": "d df f b", "4": "d df f b"},
+    "reina": {"4": "f n d df n"},
 }
 # Everyone whose d,df,f is a crouch dash with moves of its own.
 QUARTER_DASH = {"bryan", "dragunov", "feng", "leo", "lili", "nina", "paul", "raven"}
+# Everyone whose crouch dash is f,n,d,df. Back only leads to while-standing moves
+# once the dash has gone on for a while, before that it blocks. That makes it
+# slower than holding down. See https://wavu.wiki/t/Kazuya_movelist and
+# https://rentry.co/T7tech.
+WAVE_DASH = {"armor-king", "bob", "devil-jin", "heihachi", "hwoarang", "jin", "kazuya", "king", "reina"}
+# Those known to get while-standing moves by letting go at d,df.
+SHORT_DASH = {"dragunov", "feng"}
 
 
 def dash_input(crouch_dash, buttons):

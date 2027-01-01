@@ -150,9 +150,13 @@ class Recogniser:
             directions.insert(0, runs[run][0])
             run -= 1
         motion = notation.dash_input(notation.CROUCH_DASH.get(self.character), press.buttons)
-        if motion:
-            # Letting go of the stick works as well as back.
-            if any(directions[-len(motion):] == motion[:-1] + [last] for last in ("b", "n")):
+        if motion and directions[-len(motion):] in (motion, motion[:-1] + ["b"]):
+            return "ws"
+        if self.character in notation.SHORT_DASH and directions[-3:] == ["d", "df", "n"]:
+            return "ws"
+        if self.character in notation.WAVE_DASH and directions[-5:] == ["f", "n", "d", "df", "b"]:
+            _, start, _ = runs[press.run - 2]
+            if runs[press.run - 1][2] - start >= notation.HALF_CROUCH:
                 return "ws"
         quarter = self.character in notation.QUARTER_DASH
         return "other" if quarter and directions[-3:] == ["d", "df", "f"] else ""
