@@ -144,7 +144,9 @@ class Filter(unittest.TestCase):
         # Ducking hit 3 instead loses to 1,1,1, which looks the same. It is
         # rarer, but blocking is safe, so there is no reason to guess.
         self.assertEqual(answers("1,1,2"), [])
-        self.assertEqual(answers("1,1,1"), [("punish", 3)])
+        self.assertEqual(answers("1,1,1"), [])
+        self.assertEqual(self.judge(moves, "1,1,1").mixup_hit, 3)
+        self.assertEqual(self.judge(moves, "1,1,2").mixup_hit, 3)
         self.assertEqual(answers("1,1"), [])
         # Without the mid, hit 3 can be ducked. Hit 2 still can't: the high
         # lands 17 frames later and stops the launcher.

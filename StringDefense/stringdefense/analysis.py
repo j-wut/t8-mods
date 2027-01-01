@@ -147,6 +147,19 @@ class Analyzer:
         mids = [o for o in options if "m" == self.moves[o]["levels"][0]]
         return [(low, mid) for low in lows for mid in mids if not self._distinct(low, mid)]
 
+    def _guess(self, move_id, previous_id):
+        """True if this hit is half of a high/mid 50/50.
+
+        Ducking the high loses to the mid, and blocking gives up the punish.
+        A high that jails can't be ducked, so it is not a guess.
+        """
+        options = self.children.get(previous_id, [])
+        highs = [o for o in options if self.moves[o]["levels"][0] == "h"
+                 and "m" not in self.moves[o]["levels"] and self._escapable(o, previous_id)]
+        mids = [o for o in options if self.moves[o]["levels"][0] == "m"]
+        return any(move_id in (high, mid) and not self._distinct(high, mid)
+                   for high in highs for mid in mids)
+
     def _escapable(self, move_id, previous_id):
         move, previous = self.moves[move_id], self.moves[previous_id]
         if move["jail"] is not None:
@@ -249,6 +262,9 @@ class Analyzer:
             if pairs:
                 mixup = hit
                 break
+            if self._guess(current, previous):
+                return no(f"hit {hit} is a high/mid 50/50 with no counterplay before it",
+                          mixup_hit=hit)
             if step:
                 answers.append(step)
             rivals = [o for o in options if self.moves[o]["levels"][0] in ("h", "l")]
