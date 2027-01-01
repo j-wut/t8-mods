@@ -53,6 +53,8 @@ class Verdict:
     reason: str = ""
     mixup_hit: int = None
     answers: list = field(default_factory=list)
+    ends_at: str = None     # the move whose answer ends the string
+    same: list = field(default_factory=list)    # other strings with that answer
 
 
 class Analyzer:
@@ -196,21 +198,20 @@ class Analyzer:
             answer = self._answer(current, previous, hit)
             options = self.children.get(previous, [])
             pairs = self._conflicts(options)
-            if answer and answer.kind == "parry" and not (pairs and hit == len(chain)):
-                # The parry ends the string, so nothing after it matters.
-                return Verdict(move_id, True, answers=[a for a in answers if a.sure] + [answer])
-            if answer:
-                answers.append(answer)
             step = self._step(current, previous, hit)
-            if step:
-                answers.append(step)
-            if pairs and mixup is None:
-                # Counterplay at this very hit only counts if it is earlier than
-                # the guess, except when the other half of the guess is rare.
-                if answer and answer.kind == "duck" and hit < len(chain):
-                    continue
+            if pairs and hit == len(chain):
+                mixup = hit     # the string itself is half of the guess
+                break
+            # The earliest answer that no follow-up beats is the one to use.
+            # It ends the string, so nothing after it matters.
+            for option in (answer, step):
+                if option and option.sure:
+                    return Verdict(move_id, True, answers=[option], ends_at=current)
+            if pairs:
                 mixup = hit
                 break
+            if step:
+                answers.append(step)
             if not pairs and self.moves[current]["levels"][0] == "l" and len(options) > 1 and not answer:
                 answers.append(Answer("fuzzy", hit, f"fuzzy guard hit {hit} (the low has its own timing)"))
 
@@ -220,11 +221,7 @@ class Analyzer:
             mixup = len(chain) + 1
 
         if mixup:
-            earlier = [a for a in answers if a.hit < mixup and a.sure
-                       and a.kind in ("duck", "interrupt", "step")]
-            if not earlier:
-                return no(f"hit {mixup} is a mid/low 50/50 with no counterplay before it", mixup_hit=mixup)
-            return Verdict(move_id, True, mixup_hit=mixup, answers=earlier)
+            return no(f"hit {mixup} is a mid/low 50/50 with no counterplay before it", mixup_hit=mixup)
 
         block = steps[-1]["block"]
         # Trying to punish loses if the string commonly keeps going from here.
@@ -254,18 +251,18 @@ class Analyzer:
     def strings(self):
         """Verdicts for every string with known usage, most used first.
 
-        Strings that share a low parry are the same to the defender, whatever
-        comes after it, so only the most used of them is kept.
+        Strings that share the answer that ends them are the same to the
+        defender, whatever comes after it. Only the most used one is kept, and
+        it stands for the others' usage too.
         """
         ranked = sorted((m["rank"], i) for i, m in self.moves.items() if m["rank"] and m["parent"])
-        verdicts, parried = [], {}
+        verdicts, first = [], {}
         for _, move_id in ranked:
             verdict = self.judge(move_id)
-            chain = self.chain(move_id)
-            if (verdict.included and verdict.answers[-1].kind == "parry"
-                    and not any(self.moves[c]["conditions"] for c in chain)):
-                first = parried.setdefault(chain[verdict.answers[-1].hit - 1], move_id)
-                if first != move_id:
-                    verdict = Verdict(move_id, False, f"same low parry as {first}")
+            if verdict.ends_at and not any(self.moves[c]["conditions"] for c in self.chain(move_id)):
+                kept = first.setdefault(verdict.ends_at, verdict)
+                if kept is not verdict:
+                    kept.same.append(move_id)
+                    verdict = Verdict(move_id, False, f"same answer as {kept.move_id}")
             verdicts.append(verdict)
         return verdicts

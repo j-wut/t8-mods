@@ -29,13 +29,20 @@ def usage_shares(moves):
     """{move id: (share of all moves used, whether it is an estimate)}.
 
     The site gives percentages only for its most used moves. The others get
-    the smallest published one, shrinking with their place in the usage order.
+    the smallest published one, shrinking with the square of their place in
+    the usage order. Anything slower would add up to more than 100%.
     """
     published = [m["share"] for m in moves.values() if m["share"]]
     smallest, count = (min(published), len(published)) if published else (0.01, 1)
     return {i: (m["share"], False) if m["share"]
-            else (smallest * min(1, count / m["rank"]), True)
+            else (smallest * min(1, count / m["rank"]) ** 2, True)
             for i, m in moves.items() if m["share"] or m["rank"]}
+
+
+def usage(verdict, shares):
+    """(share, whether it is an estimate) of a string and those it stands for."""
+    parts = [shares[i] for i in [verdict.move_id, *verdict.same]]
+    return sum(p[0] for p in parts), any(p[1] for p in parts)
 
 
 def draw(candidates, weights, count, rng):
@@ -83,7 +90,7 @@ def build_drills(data, settings, count, rng=random):
     shares = usage_shares(moves)
 
     def pick(found, amount):
-        return draw(found, [shares[v.move_id][0] for _, v in found], amount, rng)
+        return draw(found, [usage(v, shares)[0] for _, v in found], amount, rng)
 
     size = opendojo.MAX_RECORDINGS
     wanted_lows = -(-count // size) if lows else 0    # one per drill
@@ -105,10 +112,8 @@ def build_drills(data, settings, count, rng=random):
 
 def describe(verdict, shares):
     parts = [a.text + (f" [{a.caveat}]" if a.caveat else "") for a in verdict.answers[:3]]
-    mixup = f", before the 50/50 on hit {verdict.mixup_hit}" if verdict.mixup_hit else ""
-    share, estimated = shares[verdict.move_id]
-    usage = f"{'~' if estimated else ''}{share:.1%}"
-    return f"{verdict.move_id} ({usage}): {' or '.join(parts)}{mixup}"
+    share, estimated = usage(verdict, shares)
+    return f"{verdict.move_id} ({'~' if estimated else ''}{share * 100:.2g}%): {' or '.join(parts)}"
 
 
 def write_drills(data, groups, out_dir):

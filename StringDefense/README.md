@@ -24,7 +24,7 @@ Each character takes one page request. The result is saved in `cache/` and reuse
 
 Strings are drawn at random without repeats, so every run gives a different drill. The more a string is used, the more likely it is to be drawn. Asking for more strings than the filter keeps gives all of them.
 
-djab.gg publishes percentages only for a character's most used moves. For the others the tool estimates one: the smallest published percentage, shrinking with the move's place in the usage order. Estimates are marked `~`.
+djab.gg publishes percentages only for a character's most used moves. For the others the tool estimates one: the smallest published percentage, shrinking with the square of the move's place in the usage order. Estimates are marked `~`.
 
 Every drill of 8 also holds one reactable low, such as Bryan's snake edge: a single low from standing that takes at least 25 frames to hit (`--low-frames`). It is drawn by usage too, and counts toward the 8. The program says so if a character has none.
 
@@ -34,7 +34,7 @@ Every string with usage data (GoD+ ranked play) is walked hit by hit, assuming t
 
 - **Kept:** you can duck a high, low parry a low, jab through a gap, sidestep a hit, fuzzy guard, or block it all and punish the last hit.
 - **Kept with earlier counterplay:** the string reaches a mid/low 50/50, but an earlier hit can be ducked, parried, interrupted or sidestepped. Law's Junkyard Kick (`b+2,3,4`) is kept because hit 2 can be low parried.
-- **Low parries end the string:** nothing after the parry is looked at, and strings that differ only after it, such as `b+2,3,4` and `b+2,3,d+4`, are drilled once, as the most used one.
+- **The earliest answer wins:** the first duck, low parry, jab or confirmed sidestep that no common follow-up beats is the answer, and nothing after it is looked at. Strings that differ only after that point, such as `b+2,3,4` and `b+2,3,d+4`, are drilled once, as the most used one with their usage added up.
 - **Left out:** a mid/low 50/50 with nothing before it, strings that start with a low too fast to react to, strings with a throw or unblockable, strings that only need blocking and leave nothing to punish, and strings that need heat or a stance the recording can't enter.
 
 Two settings decide the close calls:

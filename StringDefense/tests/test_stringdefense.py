@@ -51,10 +51,13 @@ class Filter(unittest.TestCase):
             self.assertEqual([(a.kind, a.hit) for a in verdict.answers], [("parry", 2)])
             self.assertIn("b+2,1", verdict.answers[0].caveat)
 
-    def test_strings_with_the_same_parry_are_drilled_once(self):
+    def test_strings_with_the_same_answer_are_drilled_once(self):
         verdicts = {v.move_id: v for v in Analyzer(JUNKYARD).strings()}
         self.assertTrue(verdicts["b+2,3,4"].included)
-        self.assertEqual(verdicts["b+2,3,d+4"].reason, "same low parry as b+2,3,4")
+        self.assertEqual(verdicts["b+2,3,d+4"].reason, "same answer as b+2,3,4")
+        self.assertEqual(verdicts["b+2,3,4"].same, ["b+2,3,d+4"])
+        shares = {"b+2,3,4": (0.01, True), "b+2,3,d+4": (0.002, False)}
+        self.assertEqual(generate.usage(verdicts["b+2,3,4"], shares), (0.012, True))
 
     def test_stopping_inside_the_mixup_is_left_out(self):
         self.assertFalse(self.judge(JUNKYARD, "b+2,1").included)
@@ -105,6 +108,19 @@ class Filter(unittest.TestCase):
         self.assertTrue(self.judge(moves, "db+4,1", low_frames=20).included)
         moves["db+4"]["levels"] = ["sl"]    # a special low is blocked standing
         self.assertTrue(self.judge(moves, "db+4,1").included)
+
+    def test_earliest_answer_ends_the_string(self):
+        moves = {"1": move(None, "h", 10, rank=1),
+                 "1,1": move("1", "h", 18, win(11, 11), 2),
+                 "1,1,1": move("1,1", "m", 20, win(18, 18), 3, -15),
+                 "1,1,3": move("1,1", "l", 20, win(18, 18), 4, -15)}
+        # The duck on hit 2 comes before the 50/50 on hit 3.
+        for ender in ("1,1,1", "1,1,3"):
+            verdict = self.judge(moves, ender)
+            self.assertEqual([(a.kind, a.hit) for a in verdict.answers], [("duck", 2)])
+        # A mid that is used as much beats the duck, so there is no answer left.
+        moves["1,2"] = move("1", "m", 18, win(11, 11), 2)
+        self.assertFalse(self.judge(moves, "1,1,1").included)
 
     def test_duck_needs_an_escapable_high(self):
         moves = {"1": move(None, "m", 10, rank=1), "1,2": move("1", "h", 12, win(10, 10), 2)}
@@ -209,8 +225,8 @@ class Draw(unittest.TestCase):
                  "5": move(None, "h", 10)}
         shares = generate.usage_shares(moves)
         self.assertEqual(shares["1"], (0.05, False))
-        self.assertAlmostEqual(shares["3"][0], 0.02 * 2 / 3)
-        self.assertAlmostEqual(shares["4"][0], 0.001)
+        self.assertAlmostEqual(shares["3"][0], 0.02 * 4 / 9)
+        self.assertAlmostEqual(shares["4"][0], 0.00005)
         self.assertNotIn("5", shares)
 
 
