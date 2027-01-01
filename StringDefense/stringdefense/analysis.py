@@ -15,7 +15,7 @@ KNOWN = {"h", "m", "l"} | EITHER
 @dataclass
 class Settings:
     # A low at least this slow can be blocked on reaction. Snake edges are
-    # around 29.
+    # around 29. Any other follow-up this slow can be recognised in time too.
     low_frames: int = 25
     # A mid and a low whose earliest and latest arrival never come closer than
     # this can be blocked by timing alone (a fuzzy guard).
@@ -100,6 +100,9 @@ class Analyzer:
         gap = max(first[0] - second[1], second[0] - first[1])
         return gap >= self.settings.fuzzy_margin
 
+    def _reactable(self, move_id):
+        return (self.moves[move_id]["startup"] or 0) >= self.settings.low_frames
+
     def _catches_duck(self, move_id):
         """True if a follow-up hits the defender before they punish this whiff.
 
@@ -157,7 +160,9 @@ class Analyzer:
         tracking = [o for o in self.children.get(previous_id, [])
                     if o != move_id and o not in cfg.steppable and not linear(o)
                     and self.moves[o]["jail"] is None]
-        if tracking:
+        # A slow hit is seen coming, so the step waits for it and the other
+        # follow-ups don't matter.
+        if tracking and not self._reactable(move_id):
             return None
         text = f"sidestep hit {hit}" if sure else f"sidestep hit {hit} (tracking not checked)"
         return Answer("step", hit, text, sure=sure)
@@ -228,6 +233,10 @@ class Analyzer:
                 break
             if step:
                 answers.append(step)
+            if self.moves[current]["levels"][0] == "m" and self._reactable(current) \
+                    and any(self.moves[o]["levels"][0] in ("h", "l") for o in options):
+                answers.append(Answer("fuzzy", hit, f"fuzzy guard hit {hit} "
+                                      f"({self.moves[current]['startup']} frames, slow enough to react to)"))
             if not pairs and self.moves[current]["levels"][0] == "l" and len(options) > 1 and not answer:
                 answers.append(Answer("fuzzy", hit, f"fuzzy guard hit {hit} (the low has its own timing)"))
 
