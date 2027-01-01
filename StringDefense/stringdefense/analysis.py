@@ -17,12 +17,11 @@ class Settings:
     # A low at least this slow can be blocked on reaction. Snake edges are
     # around 29.
     low_frames: int = 25
-    # A follow-up can be recognised in time if its startup plus the frames the
-    # previous hit is minus on block reach this. Law's f,F+2,f+1+2 has 31 + 6
-    # and can be reacted to, 1,1,1 has 20 + 8 and can't.
-    react_frames: int = 30
-    # A mid and a low whose earliest and latest arrival never come closer than
-    # this can be blocked by timing alone (a fuzzy guard).
+    # A follow-up can be reacted to if its startup plus the frames the previous
+    # hit is minus on block reach this. Law's f,F+2,f+1+2 has 31 + 6.
+    react_frames: int = 25
+    # Two follow-ups can be told apart (a fuzzy guard) if they are at least
+    # this many frames apart. Law's 1,1,1 and 1,1,2 are only 3 apart.
     fuzzy_margin: int = 4
     # When picking counterplay before a mix-up, a follow-up that beats it is
     # ignored if it is used this much less than the string itself. djab.gg
@@ -113,6 +112,17 @@ class Analyzer:
     def _reactable(self, move_id):
         return self._reaction_time(move_id) >= self.settings.react_frames
 
+    def _distinct(self, a, b):
+        """True if the defender can answer each of two follow-ups in turn.
+
+        Either their delay windows never meet, or one is enough slower than
+        the other and can be reacted to once the fast one hasn't come.
+        """
+        fast, slow = sorted((a, b), key=lambda o: self.moves[o]["startup"] or 0)
+        gap = (self.moves[slow]["startup"] or 0) - (self.moves[fast]["startup"] or 0)
+        return self._separate(a, b) or (gap >= self.settings.fuzzy_margin
+                                        and self._reactable(slow))
+
     def _catches_duck(self, move_id):
         """True if a follow-up hits the defender before they punish this whiff.
 
@@ -138,7 +148,7 @@ class Analyzer:
         lows = [o for o in options if self.moves[o]["levels"][0] not in STANDING_BEATS | EITHER
                 and (self.moves[o]["startup"] or 0) < self.settings.low_frames]
         mids = [o for o in options if "m" == self.moves[o]["levels"][0]]
-        return [(low, mid) for low in lows for mid in mids if not self._separate(low, mid)]
+        return [(low, mid) for low in lows for mid in mids if not self._distinct(low, mid)]
 
     def _escapable(self, move_id, previous_id):
         move, previous = self.moves[move_id], self.moves[previous_id]
@@ -172,7 +182,8 @@ class Analyzer:
                     and self.moves[o]["jail"] is None]
         # A slow hit is seen coming, so the step waits for it and the other
         # follow-ups don't matter.
-        if tracking and not self._reactable(move_id):
+        if any(not self._distinct(o, move_id) for o in tracking) \
+                or (tracking and not self._reactable(move_id)):
             return None
         text = f"sidestep hit {hit}" if sure else f"sidestep hit {hit} (tracking not checked)"
         return Answer("step", hit, text, sure=sure)
@@ -186,7 +197,7 @@ class Analyzer:
         if not self._escapable(move_id, previous_id):
             return None
         others_mid = [o for o in others if "m" in self.moves[o]["levels"]
-                      and not self._separate(o, move_id)]
+                      and not self._distinct(o, move_id)]
         # Blocking standing loses to the low, so the defender has to commit and
         # may play the odds. Ducks, jabs and steps are a choice over a safe
         # block, so a follow-up that beats them rules them out, however rare.
@@ -243,8 +254,9 @@ class Analyzer:
                 break
             if step:
                 answers.append(step)
+            rivals = [o for o in options if self.moves[o]["levels"][0] in ("h", "l")]
             if self.moves[current]["levels"][0] == "m" and self._reactable(current) \
-                    and any(self.moves[o]["levels"][0] in ("h", "l") for o in options):
+                    and rivals and all(self._distinct(current, o) for o in rivals):
                 answers.append(Answer("fuzzy", hit, f"fuzzy guard hit {hit} "
                                       f"({self._reaction_time(current)} frames to react)"))
             if not pairs and self.moves[current]["levels"][0] == "l" and len(options) > 1 and not answer:

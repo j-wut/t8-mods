@@ -81,10 +81,19 @@ class Filter(unittest.TestCase):
 
     def test_reactable_low_is_not_a_5050(self):
         moves = {"1": move(None, "m", 10, rank=1),
-                 "1,2": move("1", "m", 20, win(10, 30), 2, -15),
+                 "1,2": move("1", "m", 22, win(10, 30), 2, -15),
                  "1,3": move("1", "l", 25, win(10, 30), 3, -15)}
         self.assertTrue(self.judge(moves, "1,2").included)
         self.assertFalse(self.judge(moves, "1,2", low_frames=26).included)
+
+    def test_low_well_after_the_mid_is_not_a_5050(self):
+        def judge(low):
+            return self.judge({"1": move(None, "m", 10, rank=1),
+                               "1,2": move("1", "m", 16, win(10, 30), 2, -15),
+                               "1,3": move("1", "l", low, win(10, 30), 3, -15)}, "1,2")
+
+        self.assertTrue(judge(20).included)
+        self.assertEqual(judge(19).mixup_hit, 2)
 
     def test_separate_timing_is_a_fuzzy_guard(self):
         moves = {"1": move(None, "m", 10, rank=1),
@@ -153,10 +162,12 @@ class Filter(unittest.TestCase):
 
         self.assertEqual([(a.kind, a.hit) for a in judge(31).answers], [("fuzzy", 2), ("step", 2)])
         self.assertIn("37 frames", judge(31).answers[0].text)
+        # What matters is how far apart the two options are.
+        self.assertTrue(judge(26).included)
+        self.assertFalse(judge(25).included)
         # The frames the previous hit is minus count as time to react.
-        self.assertTrue(judge(24).included)
-        self.assertFalse(judge(23).included)
-        self.assertFalse(judge(24, block=-5).included)
+        self.assertTrue(judge(26, block=1).included)
+        self.assertFalse(judge(26, block=2).included)
 
     def test_duck_needs_an_escapable_high(self):
         moves = {"1": move(None, "m", 10, rank=1), "1,2": move("1", "h", 12, win(10, 10), 2)}
