@@ -48,9 +48,13 @@ class Filter(unittest.TestCase):
         for ender in ("b+2,3,4", "b+2,3,d+4"):
             verdict = self.judge(JUNKYARD, ender)
             self.assertTrue(verdict.included, verdict.reason)
-            self.assertEqual(verdict.mixup_hit, 3)
             self.assertEqual([(a.kind, a.hit) for a in verdict.answers], [("parry", 2)])
             self.assertIn("b+2,1", verdict.answers[0].caveat)
+
+    def test_strings_with_the_same_parry_are_drilled_once(self):
+        verdicts = {v.move_id: v for v in Analyzer(JUNKYARD).strings()}
+        self.assertTrue(verdicts["b+2,3,4"].included)
+        self.assertEqual(verdicts["b+2,3,d+4"].reason, "same low parry as b+2,3,4")
 
     def test_stopping_inside_the_mixup_is_left_out(self):
         self.assertFalse(self.judge(JUNKYARD, "b+2,1").included)
@@ -75,9 +79,9 @@ class Filter(unittest.TestCase):
     def test_reactable_low_is_not_a_5050(self):
         moves = {"1": move(None, "m", 10, rank=1),
                  "1,2": move("1", "m", 20, win(10, 30), 2, -15),
-                 "1,3": move("1", "l", 36, win(10, 30), 3, -15)}
+                 "1,3": move("1", "l", 25, win(10, 30), 3, -15)}
         self.assertTrue(self.judge(moves, "1,2").included)
-        self.assertFalse(self.judge(moves, "1,2", react_frames=40).included)
+        self.assertFalse(self.judge(moves, "1,2", low_frames=26).included)
 
     def test_separate_timing_is_a_fuzzy_guard(self):
         moves = {"1": move(None, "m", 10, rank=1),
@@ -229,7 +233,7 @@ class CommandLine(unittest.TestCase):
             text = Path(tmp, "out", "jack_8_string_defense.drill.txt").read_text()
         self.assertTrue(text.startswith("# OpenDojo drill\n"))
         self.assertIn("character:    jack8\n", text)
-        self.assertIn("recordings:   2\n", text)
+        self.assertIn("recordings:   1\n", text)
 
 
 class Install(unittest.TestCase):

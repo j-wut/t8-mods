@@ -14,12 +14,8 @@ KNOWN = {"h", "m", "l"} | EITHER
 
 @dataclass
 class Settings:
-    # A low hit that starts up faster than this cannot be blocked on reaction.
-    # 35 is deliberately strict: Law's b+2,3,d+4 has a 34 frame low ender and
-    # still counts as half of a real 50/50.
-    react_frames: int = 35
-    # A low at least this slow can be blocked on reaction when it starts an
-    # attack, with no other options to watch for. Snake edges are around 29.
+    # A low at least this slow can be blocked on reaction. Snake edges are
+    # around 29.
     low_frames: int = 25
     # A mid and a low whose earliest and latest arrival never come closer than
     # this can be blocked by timing alone (a fuzzy guard).
@@ -106,7 +102,7 @@ class Analyzer:
         both, and crouching loses to the mid.
         """
         lows = [o for o in options if self.moves[o]["levels"][0] not in STANDING_BEATS | EITHER
-                and (self.moves[o]["startup"] or 0) < self.settings.react_frames]
+                and (self.moves[o]["startup"] or 0) < self.settings.low_frames]
         mids = [o for o in options if "m" == self.moves[o]["levels"][0]]
         return [(low, mid) for low in lows for mid in mids if not self._separate(low, mid)]
 
@@ -198,17 +194,20 @@ class Analyzer:
         for hit in range(2, len(chain) + 1):
             current, previous = chain[hit - 1], chain[hit - 2]
             answer = self._answer(current, previous, hit)
+            options = self.children.get(previous, [])
+            pairs = self._conflicts(options)
+            if answer and answer.kind == "parry" and not (pairs and hit == len(chain)):
+                # The parry ends the string, so nothing after it matters.
+                return Verdict(move_id, True, answers=[a for a in answers if a.sure] + [answer])
             if answer:
                 answers.append(answer)
             step = self._step(current, previous, hit)
             if step:
                 answers.append(step)
-            options = self.children.get(previous, [])
-            pairs = self._conflicts(options)
             if pairs and mixup is None:
                 # Counterplay at this very hit only counts if it is earlier than
                 # the guess, except when the other half of the guess is rare.
-                if answer and answer.kind in ("parry", "duck") and hit < len(chain):
+                if answer and answer.kind == "duck" and hit < len(chain):
                     continue
                 mixup = hit
                 break
@@ -222,7 +221,7 @@ class Analyzer:
 
         if mixup:
             earlier = [a for a in answers if a.hit < mixup and a.sure
-                       and a.kind in ("parry", "duck", "interrupt", "step")]
+                       and a.kind in ("duck", "interrupt", "step")]
             if not earlier:
                 return no(f"hit {mixup} is a mid/low 50/50 with no counterplay before it", mixup_hit=mixup)
             return Verdict(move_id, True, mixup_hit=mixup, answers=earlier)
@@ -253,6 +252,20 @@ class Analyzer:
         return found
 
     def strings(self):
-        """Verdicts for every string with known usage, most used first."""
+        """Verdicts for every string with known usage, most used first.
+
+        Strings that share a low parry are the same to the defender, whatever
+        comes after it, so only the most used of them is kept.
+        """
         ranked = sorted((m["rank"], i) for i, m in self.moves.items() if m["rank"] and m["parent"])
-        return [self.judge(i) for _, i in ranked]
+        verdicts, parried = [], {}
+        for _, move_id in ranked:
+            verdict = self.judge(move_id)
+            chain = self.chain(move_id)
+            if (verdict.included and verdict.answers[-1].kind == "parry"
+                    and not any(self.moves[c]["conditions"] for c in chain)):
+                first = parried.setdefault(chain[verdict.answers[-1].hit - 1], move_id)
+                if first != move_id:
+                    verdict = Verdict(move_id, False, f"same low parry as {first}")
+            verdicts.append(verdict)
+        return verdicts

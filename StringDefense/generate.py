@@ -183,11 +183,8 @@ def main(argv=None, fetch=djab.fetch_page):
     parser.add_argument("--count", type=int, default=8, help="moves per character, 8 per file (default 8)")
     parser.add_argument("--out", default=str(HERE / "drills"), help="output folder")
     parser.add_argument("--cache", default=str(HERE / "cache"), help="cache folder")
-    parser.add_argument("--react-frames", type=int, default=defaults.react_frames,
-                        help="inside a string, lows at least this slow count as reactable "
-                             "(default %(default)s)")
     parser.add_argument("--low-frames", type=int, default=defaults.low_frames,
-                        help="the same for a low that starts an attack (default %(default)s)")
+                        help="lows at least this slow count as reactable (default %(default)s)")
     parser.add_argument("--rare-ratio", type=float, default=defaults.rare_ratio,
                         help="ignore a follow-up used less than this share of the string when "
                              "picking counterplay, 0 ignores none (default %(default)s)")
@@ -203,7 +200,7 @@ def main(argv=None, fetch=djab.fetch_page):
             parser.error(f"not a character name: {character}")
     results = [generate(c, args.out, args.count, args.refresh, cache=args.cache,
                         show_skipped=args.show_skipped, fetch=fetch,
-                        react_frames=args.react_frames, low_frames=args.low_frames, rare_ratio=args.rare_ratio,
+                        low_frames=args.low_frames, rare_ratio=args.rare_ratio,
                         step_frames=args.step_frames)
                for c in args.characters]
     return 0 if all(results) else 1

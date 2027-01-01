@@ -33,15 +33,15 @@ Every drill of 8 also holds one reactable low, such as Bryan's snake edge: a sin
 Every string with usage data (GoD+ ranked play) is walked hit by hit, assuming the earlier hits were blocked. Every follow-up from the same point is considered together.
 
 - **Kept:** you can duck a high, low parry a low, jab through a gap, sidestep a hit, fuzzy guard, or block it all and punish the last hit.
-- **Kept with earlier counterplay:** the string reaches a mid/low 50/50, but an earlier hit can be ducked, parried, interrupted or sidestepped. Law's `b+2,3,4` and `b+2,3,d+4` (Junkyard) are kept because hit 2 can be low parried.
+- **Kept with earlier counterplay:** the string reaches a mid/low 50/50, but an earlier hit can be ducked, parried, interrupted or sidestepped. Law's Junkyard Kick (`b+2,3,4`) is kept because hit 2 can be low parried.
+- **Low parries end the string:** nothing after the parry is looked at, and strings that differ only after it, such as `b+2,3,4` and `b+2,3,d+4`, are drilled once, as the most used one.
 - **Left out:** a mid/low 50/50 with nothing before it, strings that start with a low too fast to react to, strings with a throw or unblockable, strings that only need blocking and leave nothing to punish, and strings that need heat or a stance the recording can't enter.
 
-Three settings decide the close calls:
+Two settings decide the close calls:
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `--low-frames` | 25 | A low this slow or slower can be blocked on reaction when it starts an attack. Strings that open with a faster low are left out. |
-| `--react-frames` | 35 | The same for a low inside a string, where other follow-ups have to be watched for. The default is strict so that Junkyard's 34 frame low ender still counts as a 50/50. |
+| `--low-frames` | 25 | A low this slow or slower can be blocked on reaction, so it can't be half of a 50/50. Strings that open with a faster low are left out. |
 | `--rare-ratio` | 0.5 | When picking counterplay, ignore a follow-up that beats it if it is used less than this share of the string. `0` ignores none. |
 
 `--rare-ratio` matters for Junkyard: the low parry on hit 2 loses to the mid `b+2,1`, which is used much less. The drill description says so whenever this applies. Here usage is compared by each move's position in djab.gg's usage order.
