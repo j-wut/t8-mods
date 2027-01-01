@@ -6,7 +6,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, ttk
 
-from . import install
+from . import autoload, install, library
 
 CHARACTERS = [
     "Alisa", "Anna", "Armor King", "Asuka", "Azucena", "Bob", "Bryan", "Claudio", "Clive",
@@ -33,11 +33,13 @@ class Window:
         self.refresh = tk.BooleanVar(value=False)
 
         root.title("StringDefense")
-        root.minsize(620, 420)
+        root.geometry("1160x720")
+        root.minsize(760, 600)
         frame = ttk.Frame(root, padding=14)
         frame.pack(fill="both", expand=True)
         frame.columnconfigure(1, weight=1)
-        frame.rowconfigure(5, weight=1)
+        frame.rowconfigure(6, weight=1)
+        frame.rowconfigure(8, weight=1)
 
         ttk.Label(frame, text="TEKKEN 8 folder").grid(row=0, column=0, sticky="w", pady=4)
         ttk.Entry(frame, textvariable=self.game).grid(row=0, column=1, sticky="ew", padx=8)
@@ -58,17 +60,111 @@ class Window:
         self.button = ttk.Button(frame, text="Generate", command=self.start)
         self.button.grid(row=4, column=2)
 
+        bar = ttk.Frame(frame)
+        bar.grid(row=5, column=0, columnspan=3, sticky="ew", pady=(12, 4))
+        ttk.Label(bar, text="Saved drills").pack(side="left")
+        self.use = ttk.Button(bar, text="Make active", command=self.make_active)
+        self.use.pack(side="right")
+        ttk.Button(bar, text="Reload list", command=self.show_drills).pack(side="right", padx=8)
+        self.drills = self.table(frame, 6, 7, [
+            ("active", "Active", 60), ("name", "Drill", 430), ("character", "Character", 110),
+            ("strings", "Strings", 70), ("saved", "Saved", 140)])
+        self.drills.bind("<<TreeviewSelect>>", lambda _: self.show_solutions())
+        self.drills.bind("<Double-1>", self.double_click)
+        self.solutions_title = ttk.Label(frame, text="Solutions")
+        self.solutions_title.grid(row=7, column=0, columnspan=3, sticky="w", pady=(10, 4))
+        self.solutions = self.table(frame, 8, 8, [
+            ("string", "String", 130), ("usage", "Usage", 90), ("answer", "Solution", 430),
+            ("others", "Also works", 260), ("note", "Note", 190)])
+
         box = ttk.Frame(frame)
-        box.grid(row=5, column=0, columnspan=3, sticky="nsew", pady=(10, 0))
+        box.grid(row=9, column=0, columnspan=3, sticky="ew", pady=(10, 0))
         scroll = ttk.Scrollbar(box)
         scroll.pack(side="right", fill="y")
-        self.output = tk.Text(box, height=14, wrap="word", state="disabled",
+        self.output = tk.Text(box, height=5, wrap="word", state="disabled",
                               yscrollcommand=scroll.set)
         self.output.pack(side="left", fill="both", expand=True)
         scroll.config(command=self.output.yview)
 
+        self.saved = {}         # table row -> library.Saved
+        self.shown = None       # the folder the table lists
+        self.busy = False
         self.game.trace_add("write", lambda *_: self.check_folder())
         self.check_folder()
+
+    def table(self, frame, row, height, columns):
+        box = ttk.Frame(frame)
+        box.grid(row=row, column=0, columnspan=3, sticky="nsew")
+        tree = ttk.Treeview(box, columns=[c[0] for c in columns], show="headings",
+                            height=height, selectmode="browse")
+        for key, title, width in columns:
+            tree.heading(key, text=title, anchor="w")
+            tree.column(key, width=width, minwidth=50, anchor="w",
+                        stretch=key == columns[-1][0])
+        down = ttk.Scrollbar(box, command=tree.yview)
+        across = ttk.Scrollbar(box, orient="horizontal", command=tree.xview)
+        tree.config(yscrollcommand=down.set, xscrollcommand=across.set)
+        across.pack(side="bottom", fill="x")
+        down.pack(side="right", fill="y")
+        tree.pack(side="left", fill="both", expand=True)
+        return tree
+
+    def show_drills(self, select=None):
+        """Lists the saved drills and selects a file, or the same one as before."""
+        before = self.selected()
+        select = select or (before.path if before else None)
+        game = install.game_folder(self.game.get())
+        self.shown = install.drills_folder(game) if game else None
+        self.drills.delete(*self.drills.get_children())
+        self.saved = {}
+        for saved in library.saved_drills(self.shown) if game else []:
+            drill = saved.drill
+            who = drill.character.replace("_", " ").title()
+            name = f"Current {who} drill, saved by OpenDojo" if saved.is_active_file else drill.name
+            row = self.drills.insert("", "end", values=(
+                "Yes" if saved.active else "", name or saved.path.name, who,
+                len(drill.recordings), f"{saved.when:%Y-%m-%d %H:%M}"))
+            self.saved[row] = saved
+        rows = [r for r, s in self.saved.items() if s.path == select] or list(self.saved)[:1]
+        if rows:
+            self.drills.selection_set(rows[0])
+            self.drills.see(rows[0])
+        self.show_solutions()
+
+    def selected(self):
+        rows = self.drills.selection()
+        return self.saved.get(rows[0]) if rows else None
+
+    def show_solutions(self):
+        saved = self.selected()
+        self.solutions.delete(*self.solutions.get_children())
+        self.solutions_title.config(
+            text=f"Solutions: {self.drills.item(self.drills.selection()[0], 'values')[1]}"
+            if saved else "Solutions")
+        for s in library.solutions(saved.drill) if saved else []:
+            self.solutions.insert("", "end", values=(
+                s.string, s.usage, s.answer, " or ".join(s.others), s.note))
+        self.update_use_button()
+
+    def update_use_button(self):
+        saved = self.selected()
+        ready = saved and not saved.active and not self.busy
+        self.use.config(state="normal" if ready else "disabled")
+
+    def double_click(self, event):
+        if self.drills.identify_row(event.y) and str(self.use["state"]) == "normal":
+            self.make_active()
+
+    def make_active(self):
+        saved = self.selected()
+        if not saved:
+            return
+        self.clear()
+        try:
+            autoload.activate(saved.path, self.write)
+        except (OSError, ValueError) as err:
+            self.write(f"Couldn't make it active: {err}")
+        self.show_drills(saved.path)
 
     def load_settings(self):
         try:
@@ -101,8 +197,15 @@ class Window:
         else:
             text = "Drills go to Polaris\\Binaries\\Win64\\opendojo."
         self.status.config(text=text)
-        self.button.config(state="normal" if game else "disabled")
+        self.button.config(state="normal" if game and not self.busy else "disabled")
+        if self.shown != (install.drills_folder(game) if game else None):
+            self.show_drills()
         return game
+
+    def clear(self):
+        self.output.config(state="normal")
+        self.output.delete("1.0", "end")
+        self.output.config(state="disabled")
 
     def write(self, line):
         self.output.config(state="normal")
@@ -114,15 +217,16 @@ class Window:
         game = self.check_folder()
         if not game:
             return
-        self.output.config(state="normal")
-        self.output.delete("1.0", "end")
-        self.output.config(state="disabled")
+        self.clear()
         count = self.count.get().strip()
         if not count.isdigit() or int(count) < 1:
             self.write("Strings must be a number, 1 or more.")
             return
         self.save_settings(game, int(count))
+        self.busy = True
         self.button.config(state="disabled")
+        self.update_use_button()
+        self.before = {s.path for s in library.saved_drills(install.drills_folder(game))}
         job = (self.character.get(), install.drills_folder(game), int(count), self.refresh.get())
         threading.Thread(target=self.work, args=job, daemon=True).start()
         self.root.after(50, self.poll)
@@ -144,7 +248,12 @@ class Window:
                 return
             if line is None:
                 self.refresh.set(False)
+                self.busy = False
                 self.check_folder()
+                new = sorted((s for s in library.saved_drills(self.shown)
+                              if s.path not in self.before and not s.is_active_file),
+                             key=lambda s: not s.active)
+                self.show_drills(new[0].path if new else None)
                 return
             self.write(line)
 

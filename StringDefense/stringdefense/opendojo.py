@@ -64,5 +64,37 @@ def encode(drill):
     return "\n".join(out) + "\n"
 
 
+def decode(text):
+    """Reads a drill file. Raises ValueError if it holds no recordings."""
+    drill, rec, header = Drill("", ""), None, True
+    description = []
+    for line in text.splitlines():
+        if line.startswith("---"):
+            header, rec = False, Recording("", [])
+            drill.recordings.append(rec)
+            continue
+        if header and line.startswith("description_line:"):
+            description.append(line.split(":", 1)[1].strip().removeprefix("|"))
+            continue
+        if not line.strip() or line.startswith("#"):
+            continue
+        key, colon, value = line.partition(":")
+        if colon and not line[0].isspace():
+            value = value.strip()
+            if rec and key == "name":
+                rec.name = value
+            elif header and key in ("name", "character", "cpu_side"):
+                setattr(drill, key, value)
+            elif header and key == "description":
+                description.append(value)
+        elif rec:
+            direction, buttons, frames, *meta = line.split()
+            rec.events.append((direction, buttons, int(frames), *meta))
+    if not drill.recordings:
+        raise ValueError("no recordings")
+    drill.description = "\n".join(description)
+    return drill
+
+
 def slugify(name):
     return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "drill"

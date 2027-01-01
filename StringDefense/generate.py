@@ -118,39 +118,31 @@ def describe(verdict, shares):
 
 
 def write_drills(data, groups, out_dir):
-    paths, shares = [], usage_shares(data["moves"])
-    for number, group in enumerate(groups, 1):
-        title = f"{data['name']} string defense" + (f" {number}" if len(groups) > 1 else "")
+    """Saves each drill under the next free number, so older ones are kept."""
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    paths, shares, number = [], usage_shares(data["moves"]), 0
+    for group in groups:
         description = "\n".join(["Drawn at random, weighted by djab.gg usage"]
                                 + [describe(v, shares) for _, v in group])
-        drill = opendojo.Drill(
-            title, opendojo_id(data["slug"]),
-            description, recordings=[r for r, _ in group])
-        path = Path(out_dir) / f"{opendojo.slugify(title)}.drill.txt"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(opendojo.encode(drill), encoding="utf-8", newline="\n")
+        while True:
+            number += 1
+            title = f"{data['name']} string defense" + (f" {number}" if number > 1 else "")
+            drill = opendojo.Drill(title, opendojo_id(data["slug"]), description,
+                                   recordings=[r for r, _ in group])
+            path = out_dir / f"{opendojo.slugify(title)}.drill.txt"
+            try:
+                with open(path, "x", encoding="utf-8", newline="\n") as file:
+                    file.write(opendojo.encode(drill))
+                break
+            except FileExistsError:
+                continue
         paths.append(path)
     return paths
 
 
 def opendojo_id(slug):
     return CHARACTER_IDS.get(slug, slug.replace("-", "_"))
-
-
-def load_next_time(data, path, out, log):
-    """Makes a written drill the one that loads by itself, keeping the old one."""
-    running = autoload.game_running()
-    backup, was_off = autoload.install(out, opendojo_id(data["slug"]), path.read_text(encoding="utf-8"))
-    if backup:
-        log(f"  backed up the drill you had for {data['name']} as {backup.name}")
-    log(f"  {path.name} loads the next time you practice against {data['name']}")
-    if was_off:
-        log("  turned on autosave in OpenDojo's settings, which is what loads it")
-    if running and was_off:
-        log("  TEKKEN 8 is running: restart it so OpenDojo notices")
-    elif running:
-        log(f"  TEKKEN 8 is running: if you are practicing against {data['name']} right now, leaving "
-            "saves your old drill over this one. Load this one from the F12 menu, or generate again after leaving")
 
 
 def load_steppable():
@@ -165,7 +157,8 @@ def to_slug(character):
 
 
 def generate(character, out, count, refresh=False, log=print, cache=HERE / "cache",
-             show_skipped=False, fetch=djab.fetch_page, load=False, **options):
+             show_skipped=False, fetch=djab.fetch_page, load=False, list_strings=True,
+             **options):
     """Writes one character's drills. Returns False if that wasn't possible."""
     slug = to_slug(character)
     try:
@@ -181,8 +174,9 @@ def generate(character, out, count, refresh=False, log=print, cache=HERE / "cach
         log("  no strings passed the filter")
     shares = usage_shares(data["moves"])
     verdicts = [v for drill in drills for _, v in drill]
-    for verdict in verdicts:
-        log("  " + describe(verdict, shares))
+    if list_strings:
+        for verdict in verdicts:
+            log("  " + describe(verdict, shares))
     if drills and not any(a.kind == "low" for v in verdicts for a in v.answers):
         log("  no reactable low added: this character has none the tool can use")
     if show_skipped:
@@ -193,8 +187,8 @@ def generate(character, out, count, refresh=False, log=print, cache=HERE / "cach
         for path in paths:
             log(f"  wrote {path}")
         if load and paths:
-            load_next_time(data, paths[0], out, log)
-    except OSError as err:
+            autoload.activate(paths[0], lambda line: log("  " + line))
+    except (OSError, ValueError) as err:
         log(f"{character}: couldn't save the drill: {err}")
         return False
     return True
@@ -204,7 +198,7 @@ def main(argv=None, fetch=djab.fetch_page):
     argv = sys.argv[1:] if argv is None else argv
     if not argv:
         from stringdefense import gui
-        return gui.run(HERE, functools.partial(generate, load=True))
+        return gui.run(HERE, functools.partial(generate, load=True, list_strings=False))
     defaults = Settings()
     parser = argparse.ArgumentParser(description="Generate OpenDojo string defense drills.")
     parser.add_argument("characters", nargs="+", help="names as in djab.gg links, e.g. law devil-jin")

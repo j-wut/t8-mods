@@ -4,9 +4,15 @@ Generates [OpenDojo](https://github.com/sirmammingtonham/opendojo) drills for de
 
 ## Use
 
-Double-click `StringDefense.exe`. It finds the TEKKEN 8 folder of a Steam install by itself, or you can pick it with Browse. Choose a character and press Generate, and the drills are saved to OpenDojo's `Polaris\Binaries\Win64\opendojo` folder. A drill of the same name is replaced.
+Double-click `StringDefense.exe`. It finds the TEKKEN 8 folder of a Steam install by itself, or you can pick it with Browse. Choose a character and press Generate, and the drills are saved to OpenDojo's `Polaris\Binaries\Win64\opendojo` folder. Older drills are kept, and new ones get the next number.
 
-The new drill also loads by itself the next time you practice against that character (the first one, if you made several). This uses OpenDojo's autosave, so the program turns that setting on. The drill OpenDojo had saved for the character is first copied to `backup_<character>_<time>.drill.txt`, which you can load from OpenDojo's menu. Recordings made while autosave was off exist only in the game, so save those from OpenDojo first. Generate while you are not practicing against that character, because OpenDojo saves the drill in the game over the new one when you leave.
+**Saved drills** lists every drill in that folder, including ones you made in OpenDojo. Pick one to see the solution for each string. Solutions come from the drill file, so drills this program didn't make have none.
+
+**The active drill** of a character loads by itself the next time you practice against them. A new drill becomes the active one (the first, if you made several), and Make active or a double-click swaps to another. This uses OpenDojo's autosave, so the program turns that setting on.
+
+- If the drill being replaced isn't saved under another name, it is first copied to `backup_<character>_<time>.drill.txt`. Backups show up in the list and in OpenDojo's menu.
+- Recordings made while autosave was off exist only in the game, so save those from OpenDojo first.
+- Swap while you are not practicing against that character. OpenDojo saves the drill in the game over the active one when you leave.
 
 Your folder and choices are kept in `settings.json`, and downloaded data in `cache`, both next to the `.exe`.
 

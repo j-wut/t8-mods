@@ -12,7 +12,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import generate
-from stringdefense import autoload, djab, install, notation, opendojo
+from stringdefense import autoload, djab, install, library, notation, opendojo
 from stringdefense.analysis import Analyzer, Settings
 from stringdefense.page_data import PageFormatError, route_matches
 
@@ -315,22 +315,62 @@ class Autoload(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp, "opendojo")
             current = folder / "_autosave_law.drill.txt"
-            self.assertEqual(autoload.install(folder, "law", "first", now), (None, True))
+            self.assertEqual(autoload.install(folder, "law", b"first", now), (None, True))
             self.assertEqual(current.read_text(), "first")
             self.assertTrue((folder / "_autosave_enabled").exists())
             old = "# OpenDojo drill\r\nname:         [autosave] law\r\n\r\n--- recording 1\r\nname:         mine\r\n"
             current.write_bytes(old.encode())
-            backup, was_off = autoload.install(folder, "law", "second", now)
+            backup, was_off = autoload.install(folder, "law", b"second", now)
             self.assertFalse(was_off)
             self.assertEqual(current.read_text(), "second")
             self.assertEqual(backup.name, "backup_law_20270102_030405.drill.txt")
             self.assertEqual(backup.read_bytes().decode(),
                              old.replace("[autosave] law", "Backup law 2027-01-02 03:04:05"))
             # A second one in the same second doesn't replace the first.
-            again, _ = autoload.install(folder, "law", "third", now)
+            again, _ = autoload.install(folder, "law", b"third", now)
             self.assertEqual(again.read_text(), "second")
             self.assertNotEqual(again, backup)
             self.assertEqual(len(list(folder.iterdir())), 4)
+
+    def test_swapping_lists_and_backs_up_only_what_is_not_saved(self):
+        def write(folder, name, recording, character="law", description=""):
+            path = Path(folder, name + ".drill.txt")
+            path.write_text(opendojo.encode(opendojo.Drill(name, character, description, recordings=[
+                opendojo.Recording(recording, [("n", ".", 300), ("d", "1+2", 3)])])))
+            return path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            one = write(tmp, "one", "b+2,3,4: parry 2", description="intro\nb+2,3,4 (~0.6%): low parry "
+                        "hit 2 [loses to the rarer b+2,1] or sidestep hit 2")
+            two = write(tmp, "two", "mine")
+            Path(tmp, "broken.drill.txt").write_text("nothing here")
+            autoload.activate(one, lambda _: None)
+
+            def active():
+                return {s.drill.name: s.active for s in library.saved_drills(tmp)}
+
+            self.assertEqual(active(), {"one": True, "two": False})
+            autoload.activate(two, lambda _: None)
+            self.assertEqual(active(), {"one": False, "two": True})
+            self.assertFalse(list(Path(tmp).glob("backup_*")))
+            # A drill recorded in the game is listed, and backed up by a swap.
+            write(tmp, "_autosave_law", "b+2,3,4: parry 2", description="Auto-saved")
+            text = Path(tmp, "_autosave_law.drill.txt").read_text().replace("255", "200")
+            Path(tmp, "_autosave_law.drill.txt").write_text(text)
+            listed = [s for s in library.saved_drills(tmp) if s.active]
+            self.assertEqual([s.is_active_file for s in listed], [True])
+            self.assertEqual(library.solutions(listed[0].drill)[0].answer, "low parry hit 2")
+            autoload.activate(one, lambda _: None)
+            self.assertEqual(len(list(Path(tmp).glob("backup_*"))), 1)
+
+            full = library.solutions(library.read(one))[0]
+            self.assertEqual((full.string, full.usage, full.answer, full.others, full.note),
+                             ("b+2,3,4", "~0.6%", "low parry hit 2", ["sidestep hit 2"],
+                              "loses to the rarer b+2,1"))
+            self.assertIn("no solution", library.solutions(library.read(two))[0].note)
+            odd = write(tmp, "odd", "mine", character="../law")
+            with self.assertRaises(ValueError):
+                autoload.activate(odd, lambda _: None)
 
     def test_keeps_the_old_drill_if_the_backup_fails(self):
         with tempfile.TemporaryDirectory() as tmp, \
@@ -338,7 +378,7 @@ class Autoload(unittest.TestCase):
             current = Path(tmp, "_autosave_law.drill.txt")
             current.write_text("mine")
             with self.assertRaises(OSError):
-                autoload.install(tmp, "law", "new")
+                autoload.install(tmp, "law", b"new")
             self.assertEqual(current.read_text(), "mine")
 
 
@@ -380,6 +420,12 @@ class WindowTest(unittest.TestCase):
 
         def fake(character, out, count, refresh, log):
             jobs.append((character, out, count, refresh))
+            for name in ("old", "new"):
+                Path(out).mkdir(exist_ok=True)
+                path = Path(out, name + ".drill.txt")
+                path.write_text(opendojo.encode(opendojo.Drill(name, "devil_jin", recordings=[
+                    opendojo.Recording(name + ": duck 2", [("n", "1", 3)])])))
+                autoload.activate(path, lambda _: None)
             log("done")
 
         with tempfile.TemporaryDirectory() as tmp, \
@@ -401,8 +447,20 @@ class WindowTest(unittest.TestCase):
             while str(window.button["state"]) == "disabled" and time.monotonic() < deadline:
                 root.update()
                 time.sleep(0.01)
-            self.assertEqual(jobs, [("Devil Jin", install.drills_folder(game), 16, True)])
+            # The new active drill is shown, and another one can take its place.
+            self.assertEqual(window.selected().drill.name, "new")
+            self.assertEqual(str(window.use["state"]), "disabled")
+            row = window.solutions.get_children()[0]
+            self.assertEqual(window.solutions.item(row, "values")[2], "duck hit 2 and punish")
+            other = next(r for r, s in window.saved.items() if s.drill.name == "old")
+            window.drills.selection_set(other)
+            root.update()
+            self.assertEqual(str(window.use["state"]), "normal")
             self.assertEqual(window.output.get("1.0", "end").strip(), "done")
+            window.use.invoke()
+            self.assertTrue(window.selected().active)
+            self.assertEqual(window.selected().drill.name, "old")
+            self.assertEqual(jobs, [("Devil Jin", install.drills_folder(game), 16, True)])
             self.assertFalse(window.refresh.get())
             again = gui.Window(root, tmp, fake)
             self.assertEqual((again.game.get(), again.character.get(), again.count.get()),
