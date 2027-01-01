@@ -1,8 +1,12 @@
 # StringDefense
 
-Generates [OpenDojo](https://github.com/sirmammingtonham/opendojo) drills for defending against a character's most used strings. Usage and frame data come from [djab.gg](https://djab.gg). It runs outside the game and needs only Python 3.9 or newer. The drills themselves are played in practice mode through OpenDojo.
+Generates [OpenDojo](https://github.com/sirmammingtonham/opendojo) drills for defending against a character's most used strings. Usage and frame data come from [djab.gg](https://djab.gg). It runs outside the game, as a Windows `.exe` that needs nothing installed or from source with Python 3.9 or newer. The drills themselves are played in practice mode through OpenDojo.
 
 ## Use
+
+Double-click `StringDefense.exe` and type a character's name. It asks how many strings you want and, if it already has that character's data, whether to download it again. Drills are written to a `drills` folder next to the `.exe`.
+
+The `.exe` also takes the options below, and so does `generate.py`:
 
 ```
 python generate.py law                  # the 8 most used strings worth drilling
@@ -44,6 +48,15 @@ djab.gg has no data on how well a move tracks, so these are marked "tracking not
 - **Playback has not been tested in the game.** The files load in OpenDojo's own decoder, but OpenDojo's notes say each recorded input also carries a checksum of the game's state, and that a wrong one can make playback drift. Generated inputs use OpenDojo's default value because the real one only exists in the game.
 - Input timing uses the earliest cancel point, so strings are not delayed.
 - Stance mix-ups after a string are not considered.
+
+## Building the .exe
+
+The StringDefense workflow builds and checks it on Windows for every change, and attaches it to the run. To build it yourself on Windows:
+
+```
+pip install pyinstaller
+pyinstaller --onefile --console --name StringDefense --add-data "steppable.json;." generate.py
+```
 
 ## Tests
 

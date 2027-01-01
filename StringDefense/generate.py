@@ -4,6 +4,9 @@
     python generate.py law
     python generate.py law king --count 16
     python generate.py law --refresh
+
+Started without arguments, or by double-clicking StringDefense.exe, it asks
+what to generate instead.
 """
 import argparse
 import json
@@ -15,7 +18,9 @@ from stringdefense import djab, notation, opendojo
 from stringdefense.analysis import Analyzer, Settings
 from stringdefense.page_data import PageFormatError
 
-HERE = Path(__file__).resolve().parent
+BUNDLED = Path(__file__).resolve().parent
+# The .exe unpacks itself to a temporary folder, so its files go next to it.
+HERE = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else BUNDLED
 # OpenDojo ids that are not just the site's id with underscores.
 CHARACTER_IDS = {"jack-8": "jack8"}
 
@@ -74,7 +79,44 @@ def write_drills(data, picked, out_dir):
     return paths
 
 
+def load_steppable():
+    """The confirmed sidesteps. A steppable.json next to the .exe wins."""
+    own = HERE / "steppable.json"
+    path = own if own.exists() else BUNDLED / "steppable.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def to_slug(character):
+    return character.strip().lower().replace("_", "-").replace(" ", "-")
+
+
+def ask(fetch, ask_line=input):
+    """Asks what to generate until an empty answer."""
+    print("StringDefense: OpenDojo drills for a character's most used strings")
+    while True:
+        character = ask_line("\nCharacter, such as law or devil jin (Enter to quit): ").strip()
+        if not character:
+            return 0
+        args = [to_slug(character)]
+        count = ask_line("How many strings? (Enter for 8): ").strip()
+        if count:
+            args += ["--count", count]
+        if (HERE / "cache" / f"{args[0]}.json").exists():
+            if ask_line("Download fresh data? (y/N): ").strip().lower() in ("y", "yes"):
+                args.append("--refresh")
+        try:
+            main(args, fetch)
+        except SystemExit:
+            pass    # a bad answer: the message is already printed, so ask again
+
+
 def main(argv=None, fetch=djab.fetch_page):
+    argv = sys.argv[1:] if argv is None else argv
+    if not argv:
+        try:
+            return ask(fetch)
+        except (EOFError, KeyboardInterrupt):
+            return 0
     defaults = Settings()
     parser = argparse.ArgumentParser(description="Generate OpenDojo string defense drills.")
     parser.add_argument("characters", nargs="+", help="names as in djab.gg links, e.g. law devil-jin")
@@ -94,11 +136,11 @@ def main(argv=None, fetch=djab.fetch_page):
     args = parser.parse_args(argv)
     if args.count < 1:
         parser.error("--count must be at least 1")
-    steppable = json.loads((HERE / "steppable.json").read_text(encoding="utf-8"))
+    steppable = load_steppable()
 
     failed = False
     for character in args.characters:
-        slug = character.lower().replace("_", "-").replace(" ", "-")
+        slug = to_slug(character)
         if not slug.replace("-", "").isalnum():
             parser.error(f"not a character name: {character}")
         try:

@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -180,6 +181,30 @@ class CommandLine(unittest.TestCase):
         self.assertTrue(text.startswith("# OpenDojo drill\n"))
         self.assertIn("character:    jack8\n", text)
         self.assertIn("recordings:   2\n", text)
+
+
+class Prompts(unittest.TestCase):
+    def run_prompts(self, answers, cached):
+        calls, answers = [], iter(answers)
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            if cached:
+                Path(tmp, "cache").mkdir()
+                Path(tmp, "cache", "devil-jin.json").write_text("{}")
+            with mock.patch.object(generate, "HERE", Path(tmp)), \
+                    mock.patch.object(generate, "main", lambda args, fetch: calls.append(args)):
+                generate.ask(None, lambda _: next(answers))
+        return calls
+
+    def test_asks_for_character_count_and_refresh(self):
+        self.assertEqual(self.run_prompts(["Devil Jin", "16", "y", ""], True),
+                         [["devil-jin", "--count", "16", "--refresh"]])
+        self.assertEqual(self.run_prompts(["devil_jin", "", "", ""], True), [["devil-jin"]])
+        self.assertEqual(self.run_prompts(["devil jin", "", ""], False), [["devil-jin"]])
+
+    def test_bad_answer_does_not_quit(self):
+        answers = iter(["law", "many", "a/b", "", ""])
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(generate.ask(None, lambda _: next(answers)), 0)
 
 
 class Writer(unittest.TestCase):
