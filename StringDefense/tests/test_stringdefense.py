@@ -100,20 +100,25 @@ class Filter(unittest.TestCase):
 
     def test_sidesteps(self):
         moves = {"1": move(None, "m", 10, rank=1),
-                 "1,2": move("1", "m", 18, win(10, 20), 2, free=9),
+                 "1,2": move("1", "m", 18, win(10, 20), 2, free=6),
                  "1,2,3": move("1,2", "m", 18, win(10, 20), 3),
                  "1,2,4": move("1,2", "l", 18, win(10, 20), 4)}
+        # Only a confirmed step can excuse the 50/50 that follows.
         self.assertFalse(self.judge(moves, "1,2,3").included)
         sure = self.judge(moves, "1,2,3", steppable=frozenset(["1,2"]))
         self.assertEqual([(a.kind, a.hit) for a in sure.answers], [("step", 2)])
-        # A guess is offered for a harmless string but can't excuse a 50/50.
-        self.assertFalse(self.judge(moves, "1,2,3", maybe_steps=True).included)
         del moves["1,2,4"]
+        answer = self.judge(moves, "1,2").answers[0]
+        self.assertEqual((answer.kind, answer.hit, answer.sure), ("step", 2, False))
+        self.assertFalse(self.judge(moves, "1,2", step_frames=0).included)
+        moves["1,1"] = move("1", "h", 12, win(10, 20), 2, jail=0, free=None)
+        self.assertTrue(self.judge(moves, "1,2").included)
+        moves["1,1"].update(jail=None, free=5)
         self.assertFalse(self.judge(moves, "1,2").included)
-        self.assertFalse(self.judge(moves, "1,2", maybe_steps=True).answers[0].sure)
-        for change in ({"homing": True}, {"free": 8}, {"jail": 0}):
+        del moves["1,1"]
+        for change in ({"homing": True}, {"free": 5}, {"jail": 0}):
             changed = {**moves, "1,2": {**moves["1,2"], **change}}
-            self.assertFalse(self.judge(changed, "1,2", maybe_steps=True).included)
+            self.assertFalse(self.judge(changed, "1,2").included)
 
 
 class Notation(unittest.TestCase):

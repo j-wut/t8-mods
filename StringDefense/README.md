@@ -35,9 +35,9 @@ Two settings decide the close calls:
 
 ### Sidesteps
 
-djab.gg marks homing moves but has no data on how well other moves track. Sidesteps therefore come from `steppable.json`, which lists the moves per character whose last hit is known to be steppable, such as Law's `b+1,2,2`. Longer strings that pass through a listed move get the same answer.
+A hit counts as steppable when it does not jail, is not homing, and leaves at least 6 free frames after blocking the hit before it. Change the number with `--step-frames`.
 
-Pass `--maybe-steps` to also suggest sidesteps for hits that are not homing and leave at least 9 free frames after blocking, the gap `b+1,2,2` has. These are marked "unconfirmed" and never justify keeping a 50/50. Add the ones that work to `steppable.json`.
+djab.gg has no data on how well a move tracks, so these are marked "tracking not checked", are listed after any other answer, and never justify keeping a 50/50. Steps known to work go in `steppable.json`, which lists the moves per character whose last hit can be stepped, such as Law's `b+1,2,2`. Those are trusted fully, and longer strings that pass through a listed move get the same answer.
 
 ## Limits
 

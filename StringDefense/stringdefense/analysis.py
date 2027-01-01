@@ -32,11 +32,10 @@ class Settings:
     punish_frames: int = 10
     # Moves whose hit is known to lose to a sidestep.
     steppable: frozenset = frozenset()
-    # Also suggest steps nobody has confirmed: linear hits that leave the
-    # defender free for step_frames. The site has no tracking data, so these
-    # are guesses. Law's b+1,2,2 is steppable with a 9 frame gap.
-    maybe_steps: bool = False
-    step_frames: int = 9
+    # A hit that does not jail, is not homing and leaves the defender free for
+    # this long can be sidestepped. The site has no tracking data, so these
+    # steps are never the reason a 50/50 is kept. 0 turns them off.
+    step_frames: int = 6
 
 
 @dataclass
@@ -131,15 +130,17 @@ class Analyzer:
             return not move["homing"] and (move["free"] or 0) >= cfg.step_frames
 
         sure = move_id in cfg.steppable
-        if not sure and not (cfg.maybe_steps and linear(move_id)
+        if not sure and not (cfg.step_frames and linear(move_id)
                              and self._escapable(move_id, previous_id)):
             return None
+        # A follow-up that jails is blocked anyway, so it does not catch the step.
         tracking = [o for o in self.children.get(previous_id, [])
-                    if o != move_id and o not in cfg.steppable and not linear(o)]
+                    if o != move_id and o not in cfg.steppable and not linear(o)
+                    and self.moves[o]["jail"] is None]
         note = self._caveat(move_id, tracking)
         if note is None:
             return None
-        text = f"sidestep hit {hit}" if sure else f"maybe sidestep hit {hit} (unconfirmed)"
+        text = f"sidestep hit {hit}" if sure else f"sidestep hit {hit} (tracking not checked)"
         return Answer("step", hit, text, note, sure)
 
     def _answer(self, move_id, previous_id, hit):

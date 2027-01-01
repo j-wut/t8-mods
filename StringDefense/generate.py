@@ -87,8 +87,9 @@ def main(argv=None, fetch=djab.fetch_page):
     parser.add_argument("--rare-ratio", type=float, default=defaults.rare_ratio,
                         help="ignore a follow-up used less than this share of the string when "
                              "picking counterplay, 0 ignores none (default %(default)s)")
-    parser.add_argument("--maybe-steps", action="store_true",
-                        help="also suggest sidesteps that are not confirmed in steppable.json")
+    parser.add_argument("--step-frames", type=int, default=defaults.step_frames,
+                        help="free frames needed to sidestep a hit, 0 for only the steps in "
+                             "steppable.json (default %(default)s)")
     parser.add_argument("--show-skipped", action="store_true", help="list left-out strings and why")
     args = parser.parse_args(argv)
     if args.count < 1:
@@ -110,7 +111,7 @@ def main(argv=None, fetch=djab.fetch_page):
                                            if cached else "freshly downloaded data"))
         settings = Settings(react_frames=args.react_frames, rare_ratio=args.rare_ratio,
                             steppable=frozenset(steppable.get(slug, [])),
-                            maybe_steps=args.maybe_steps)
+                            step_frames=args.step_frames)
         picked, skipped = build_recordings(data, settings, args.count)
         if not picked:
             print("  no strings passed the filter")
