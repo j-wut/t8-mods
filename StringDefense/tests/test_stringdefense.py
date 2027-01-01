@@ -17,6 +17,7 @@ def move(parent, levels, startup, window=None, rank=None, block=-5, **more):
     base = {"parent": parent, "situation": "standing", "conditions": [], "inputs": ["1"],
             "levels": levels.split(","), "startup": startup, "window": window, "jail": None,
             "combo": None, "free": 0, "block": block, "airborne": False, "armor": False,
+            "homing": False,
             "name": None, "share": None, "rank": rank}
     return {**base, **more}
 
@@ -95,6 +96,24 @@ class Filter(unittest.TestCase):
         self.assertEqual(self.judge(moves, "1,2").answers[0].kind, "duck")
         moves["1,2"]["jail"] = 0
         self.assertFalse(self.judge(moves, "1,2").included)
+
+
+    def test_sidesteps(self):
+        moves = {"1": move(None, "m", 10, rank=1),
+                 "1,2": move("1", "m", 18, win(10, 20), 2, free=9),
+                 "1,2,3": move("1,2", "m", 18, win(10, 20), 3),
+                 "1,2,4": move("1,2", "l", 18, win(10, 20), 4)}
+        self.assertFalse(self.judge(moves, "1,2,3").included)
+        sure = self.judge(moves, "1,2,3", steppable=frozenset(["1,2"]))
+        self.assertEqual([(a.kind, a.hit) for a in sure.answers], [("step", 2)])
+        # A guess is offered for a harmless string but can't excuse a 50/50.
+        self.assertFalse(self.judge(moves, "1,2,3", maybe_steps=True).included)
+        del moves["1,2,4"]
+        self.assertFalse(self.judge(moves, "1,2").included)
+        self.assertFalse(self.judge(moves, "1,2", maybe_steps=True).answers[0].sure)
+        for change in ({"homing": True}, {"free": 8}, {"jail": 0}):
+            changed = {**moves, "1,2": {**moves["1,2"], **change}}
+            self.assertFalse(self.judge(changed, "1,2", maybe_steps=True).included)
 
 
 class Notation(unittest.TestCase):

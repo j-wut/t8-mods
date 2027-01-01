@@ -6,6 +6,7 @@
     python generate.py law --refresh
 """
 import argparse
+import json
 import sys
 import urllib.error
 from pathlib import Path
@@ -50,7 +51,7 @@ def build_recordings(data, settings, limit):
 
 
 def describe(verdict):
-    parts = [a.text + (f" [{a.caveat}]" if a.caveat else "") for a in verdict.answers[:2]]
+    parts = [a.text + (f" [{a.caveat}]" if a.caveat else "") for a in verdict.answers[:3]]
     mixup = f", before the 50/50 on hit {verdict.mixup_hit}" if verdict.mixup_hit else ""
     return f"{verdict.move_id}: {' or '.join(parts)}{mixup}"
 
@@ -86,11 +87,13 @@ def main(argv=None, fetch=djab.fetch_page):
     parser.add_argument("--rare-ratio", type=float, default=defaults.rare_ratio,
                         help="ignore a follow-up used less than this share of the string when "
                              "picking counterplay, 0 ignores none (default %(default)s)")
+    parser.add_argument("--maybe-steps", action="store_true",
+                        help="also suggest sidesteps that are not confirmed in steppable.json")
     parser.add_argument("--show-skipped", action="store_true", help="list left-out strings and why")
     args = parser.parse_args(argv)
     if args.count < 1:
         parser.error("--count must be at least 1")
-    settings = Settings(react_frames=args.react_frames, rare_ratio=args.rare_ratio)
+    steppable = json.loads((HERE / "steppable.json").read_text(encoding="utf-8"))
 
     failed = False
     for character in args.characters:
@@ -105,6 +108,9 @@ def main(argv=None, fetch=djab.fetch_page):
             continue
         print(f"{data['name']}: using " + (f"cached data from {data['fetched']} (--refresh to update)"
                                            if cached else "freshly downloaded data"))
+        settings = Settings(react_frames=args.react_frames, rare_ratio=args.rare_ratio,
+                            steppable=frozenset(steppable.get(slug, [])),
+                            maybe_steps=args.maybe_steps)
         picked, skipped = build_recordings(data, settings, args.count)
         if not picked:
             print("  no strings passed the filter")

@@ -20,8 +20,8 @@ Each character takes one page request. The result is saved in `cache/` and reuse
 
 Strings are taken in djab.gg's usage order (GoD+ ranked play) and walked hit by hit, assuming the earlier hits were blocked. Every follow-up from the same point is considered together.
 
-- **Kept:** you can duck a high, low parry a low, jab through a gap, fuzzy guard, or block it all and punish the last hit.
-- **Kept with earlier counterplay:** the string reaches a mid/low 50/50, but an earlier hit can be ducked, parried or interrupted. Law's `b+2,3,4` and `b+2,3,d+4` (Junkyard) are kept because hit 2 can be low parried.
+- **Kept:** you can duck a high, low parry a low, jab through a gap, sidestep a hit, fuzzy guard, or block it all and punish the last hit.
+- **Kept with earlier counterplay:** the string reaches a mid/low 50/50, but an earlier hit can be ducked, parried, interrupted or sidestepped. Law's `b+2,3,4` and `b+2,3,d+4` (Junkyard) are kept because hit 2 can be low parried.
 - **Left out:** a mid/low 50/50 with nothing before it, strings with a throw or unblockable, strings that only need blocking and leave nothing to punish, and strings that need heat or a stance the recording can't enter.
 
 Two settings decide the close calls:
@@ -33,11 +33,17 @@ Two settings decide the close calls:
 
 `--rare-ratio` matters for Junkyard: the low parry on hit 2 loses to the mid `b+2,1`, which is used much less. The drill description says so whenever this applies. djab.gg publishes exact percentages only for the top moves, so usage is estimated from each move's position in its usage order.
 
+### Sidesteps
+
+djab.gg marks homing moves but has no data on how well other moves track. Sidesteps therefore come from `steppable.json`, which lists the moves per character whose last hit is known to be steppable, such as Law's `b+1,2,2`. Longer strings that pass through a listed move get the same answer.
+
+Pass `--maybe-steps` to also suggest sidesteps for hits that are not homing and leave at least 9 free frames after blocking, the gap `b+1,2,2` has. These are marked "unconfirmed" and never justify keeping a 50/50. Add the ones that work to `steppable.json`.
+
 ## Limits
 
 - **Playback has not been tested in the game.** The files load in OpenDojo's own decoder, but OpenDojo's notes say each recorded input also carries a checksum of the game's state, and that a wrong one can make playback drift. Generated inputs use OpenDojo's default value because the real one only exists in the game.
 - Input timing uses the earliest cancel point, so strings are not delayed.
-- Stance mix-ups after a string, sidestepping and tracking are not considered.
+- Stance mix-ups after a string are not considered.
 
 ## Tests
 

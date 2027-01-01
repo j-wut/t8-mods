@@ -30,14 +30,22 @@ class Settings:
     interrupt_frames: int = 11
     # Block disadvantage at which the last hit can be punished.
     punish_frames: int = 10
+    # Moves whose hit is known to lose to a sidestep.
+    steppable: frozenset = frozenset()
+    # Also suggest steps nobody has confirmed: linear hits that leave the
+    # defender free for step_frames. The site has no tracking data, so these
+    # are guesses. Law's b+1,2,2 is steppable with a 9 frame gap.
+    maybe_steps: bool = False
+    step_frames: int = 9
 
 
 @dataclass
 class Answer:
-    kind: str       # parry, duck, interrupt, fuzzy, punish
+    kind: str       # parry, duck, interrupt, step, fuzzy, punish
     hit: int        # 1-based number of the hit it deals with
     text: str
     caveat: str = ""
+    sure: bool = True
 
 
 @dataclass
@@ -107,18 +115,41 @@ class Analyzer:
         # A low opener usually hits, so what follows must not be a combo either.
         return not (previous["levels"] and previous["levels"][-1] == "l" and move["combo"] is not None)
 
+    def _caveat(self, move_id, beaten_by):
+        """None if an answer to this move loses to a follow-up that is really used."""
+        limit = self._usage(move_id) * self.settings.rare_ratio
+        if any(self._usage(o) >= limit for o in beaten_by):
+            return None
+        return f"loses to the rarer {', '.join(beaten_by)}" if beaten_by else ""
+
+    def _step(self, move_id, previous_id, hit):
+        """A sidestep at this hit, confirmed or guessed from the gap."""
+        cfg = self.settings
+
+        def linear(option):
+            move = self.moves[option]
+            return not move["homing"] and (move["free"] or 0) >= cfg.step_frames
+
+        sure = move_id in cfg.steppable
+        if not sure and not (cfg.maybe_steps and linear(move_id)
+                             and self._escapable(move_id, previous_id)):
+            return None
+        tracking = [o for o in self.children.get(previous_id, [])
+                    if o != move_id and o not in cfg.steppable and not linear(o)]
+        note = self._caveat(move_id, tracking)
+        if note is None:
+            return None
+        text = f"sidestep hit {hit}" if sure else f"maybe sidestep hit {hit} (unconfirmed)"
+        return Answer("step", hit, text, note, sure)
+
     def _answer(self, move_id, previous_id, hit):
         """The defender's way out at this hit, if there is one."""
         cfg, move = self.settings, self.moves[move_id]
         level = move["levels"][0]
-        own = self._usage(move_id)
         others = [o for o in self.children.get(previous_id, []) if o != move_id]
 
         def caveat(beaten_by):
-            """None if the answer loses to a follow-up that is really used."""
-            if any(self._usage(o) >= own * cfg.rare_ratio for o in beaten_by):
-                return None
-            return f"loses to the rarer {', '.join(beaten_by)}" if beaten_by else ""
+            return self._caveat(move_id, beaten_by)
 
         if not self._escapable(move_id, previous_id):
             return None
@@ -161,6 +192,9 @@ class Analyzer:
             answer = self._answer(current, previous, hit)
             if answer:
                 answers.append(answer)
+            step = self._step(current, previous, hit)
+            if step:
+                answers.append(step)
             options = self.children.get(previous, [])
             pairs = self._conflicts(options)
             if pairs and mixup is None:
@@ -179,7 +213,8 @@ class Analyzer:
             mixup = len(chain) + 1
 
         if mixup:
-            earlier = [a for a in answers if a.hit < mixup and a.kind in ("parry", "duck", "interrupt")]
+            earlier = [a for a in answers if a.hit < mixup and a.sure
+                       and a.kind in ("parry", "duck", "interrupt", "step")]
             if not earlier:
                 return no(f"hit {mixup} is a mid/low 50/50 with no counterplay before it", mixup_hit=mixup)
             return Verdict(move_id, True, mixup_hit=mixup, answers=earlier)
@@ -191,7 +226,8 @@ class Analyzer:
         if block is not None and block <= -self.settings.punish_frames and not goes_on:
             answers.append(Answer("punish", len(chain), f"block it all and punish ({block} on block)"))
         if not answers:
-            return no("block only: no duck, parry, interrupt or punish")
+            return no("block only: no duck, parry, interrupt, step or punish")
+        answers.sort(key=lambda a: not a.sure)   # guesses go last
         return Verdict(move_id, True, answers=answers)
 
     def strings(self):

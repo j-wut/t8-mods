@@ -12,7 +12,7 @@ from pathlib import Path
 from .page_data import PageFormatError, route_matches
 
 PAGE = "https://djab.gg/{slug}/insights/sequences"
-CACHE_VERSION = 1
+CACHE_VERSION = 2
 
 
 def fetch_page(slug):
@@ -59,6 +59,7 @@ def extract(html):
                 "block": _value(row["figures"]["block"]),
                 "airborne": any(actions.get(s["action"], {}).get("airborne") for s in steps),
                 "armor": any(actions.get(s["action"], {}).get("power_crush") for s in steps),
+                "homing": any(b["kind"] == "homing" and not b["when"] for b in row["badges"]),
                 "name": _value(row["name"]),
                 "share": shares.get(row["id"]),
                 "rank": None,
