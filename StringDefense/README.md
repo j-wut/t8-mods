@@ -70,7 +70,7 @@ djab.gg has no data on how well a move tracks, so these are marked "tracking not
 
 ## Limits
 
-- **Crouching is as fast as the game allows.** Down is held for 11 frames before full crouch moves and 6 before while-standing ones ([Wavu Wiki](https://wavu.wiki/t/Crouch)). Characters with a `f,n,d,df` crouch dash use it for while-standing moves, which is 5 frames.
+- **Crouching is as fast as the game allows,** going by [Wavu Wiki](https://wavu.wiki/t/Crouch). Down is held for 6 frames before while-standing moves and generic crouching ones like `FC.1`, and 11 before a character's own full crouch moves like `FC.df+3`. Characters with a crouch dash use it for while-standing moves: 5 frames for `f,n,d,df`, 3 for `d,df,f`. These timings haven't been checked in the game.
 - **Playback has not been tested in the game.** The files load in OpenDojo's own decoder, but OpenDojo's notes say each recorded input also carries a checksum of the game's state, and that a wrong one can make playback drift. Generated inputs use OpenDojo's default value because the real one only exists in the game.
 - Input timing uses the earliest cancel point, so strings are not delayed.
 - Stance mix-ups after a string are not considered.

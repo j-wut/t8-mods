@@ -345,13 +345,16 @@ class Solve(unittest.TestCase):
 
     def test_tells_crouching_and_rising_moves_from_standing_ones(self):
         moves = {name: move(None, "m", 12, situation=where, inputs=[text]) for name, where, text in (
-            ("FC.1", "FC", "1"), ("ws.1", "ws", "1"), ("1", "standing", "1"), ("d+1", "standing", "d+1"))}
+            ("FC.1", "FC", "1"), ("FC.df+3", "FC", "df+3"), ("df+3", "standing", "df+3"), ("ws.1", "ws", "1"), ("1", "standing", "1"), ("d+1", "standing", "d+1"))}
 
         def first(*events):
             return recognise.Recogniser(moves).moves_in(events)[0].move_id
 
-        self.assertEqual(first(("d", ".", 11), ("d", "1", 3)), "FC.1")
-        self.assertEqual(first(("d", ".", 10), ("d", "1", 3)), "d+1")
+        self.assertEqual(first(("d", ".", 6), ("d", "1", 3)), "FC.1")
+        self.assertEqual(first(("d", ".", 5), ("d", "1", 3)), "d+1")
+        # A character's own crouching moves need the full crouch.
+        self.assertEqual(first(("d", ".", 11), ("df", "3", 3)), "FC.df+3")
+        self.assertEqual(first(("d", ".", 9), ("df", "3", 3)), "df+3")
         self.assertEqual(first(("d", ".", 11), ("n", ".", 6), ("n", "1", 3)), "ws.1")
         self.assertEqual(first(("d", ".", 11), ("n", ".", 7), ("n", "1", 3)), "1")
         self.assertEqual(first(("d", ".", 6), ("n", ".", 1), ("n", "1", 3)), "ws.1")
@@ -359,17 +362,24 @@ class Solve(unittest.TestCase):
 
     def test_crouching_moves_are_pressed_while_holding_down(self):
         events = notation.string_events([("1", None)], "FC")
-        self.assertEqual(events[1:3], [("d", ".", 11), ("d", "1", 2)])
+        self.assertEqual(events[1:3], [("d", ".", 6), ("d", "1", 2)])
+        events = notation.string_events([("df+3", None)], "FC")
+        self.assertEqual(events[1:3], [("d", ".", 11), ("df", "3", 2)])
+        events = notation.string_events([("d+1+2", None)], "FC")
+        self.assertEqual(events[1:3], [("db", ".", 11), ("d", "1+2", 2)])
         events = notation.string_events([("1", None)], "ws")
         self.assertEqual(events[1:3], [("d", ".", 6), ("n", "1", 2)])
         # With a crouch dash the button comes one frame sooner.
-        events = notation.string_events([("1", None)], "ws", crouch_dash=True)
+        events = notation.string_events([("1", None)], "ws", ("f", "n", "d", "df"))
         self.assertEqual([e[:2] for e in events[1:7]], [
             ("f", "."), ("n", "."), ("d", "."), ("df", "."), ("f", "."), ("b", "1")])
         self.assertEqual(sum(e[2] for e in events[1:6]), 5)
         moves = {name: move(None, "m", 12, situation=where, inputs=[text]) for name, where, text in (
             ("ws.1", "ws", "1"), ("b+1", "standing", "b+1"), ("CD.1", "standing", "f,n,d,df+1"))}
         read = recognise.Recogniser(moves)
+        self.assertEqual(read.moves_in(events)[0].move_id, "ws.1")
+        events = notation.string_events([("1", None)], "ws", ("d", "df", "f"))
+        self.assertEqual(events[1:5], [("d", ".", 1), ("df", ".", 1), ("f", ".", 1), ("b", "1", 2)])
         self.assertEqual(read.moves_in(events)[0].move_id, "ws.1")
         self.assertEqual(read.moves_in([("n", ".", 9), ("b", "1", 3)])[0].move_id, "b+1")
         ewgf = notation.string_events([("f,n,d,df+1", None)])

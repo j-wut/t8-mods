@@ -104,7 +104,7 @@ class Recogniser:
             if direction not in DOWN:
                 break
             crouched += min(end, before) - start
-        if crouched >= notation.FULL_CROUCH:
+        if crouched >= notation.HALF_CROUCH:
             situations.insert(0, "FC")
         elif press.direction in ("n", "b") and self._dashed(runs, press):
             situations.insert(0, "ws")
@@ -120,7 +120,10 @@ class Recogniser:
             for loose in (False, True):
                 matches = []
                 for move_id, where, steps in self.openers:
-                    used = where == situation and self._matches(steps, presses, runs, index, loose)
+                    if where != situation or (
+                            situation == "FC" and crouched < notation.crouch_frames(*steps[0][:2])):
+                        continue
+                    used = self._matches(steps, presses, runs, index, loose)
                     if used:
                         matches.append((move_id, steps, used))
                 if matches:
@@ -135,13 +138,14 @@ class Recogniser:
         return None, 0
 
     def _dashed(self, runs, press):
-        """True right after a crouch dash, f,n,d,df and maybe f or b."""
+        """True right after a crouch dash, f,n,d,df or d,df,f, and maybe a f or b."""
         past = [r for r in runs[:press.run + 1] if press.time - r[1] <= MOTION]
         motion = [direction for direction, _, _ in past]
         if "df" not in motion:
             return False
         last = len(motion) - 1 - motion[::-1].index("df")
-        return (motion[:last + 1][-4:] == ["f", "n", "d", "df"]
+        quarter = motion[:last + 1][-2:] == ["d", "df"] and motion[last + 1:last + 2] == ["f"]
+        return ((quarter or motion[:last + 1][-4:] == ["f", "n", "d", "df"])
                 and press.time - past[last][2] <= RISE and set(motion[last + 1:]) <= {"f", "b", "n"})
 
     def _matches(self, steps, presses, runs, index, loose):

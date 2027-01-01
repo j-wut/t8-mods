@@ -56,7 +56,7 @@ def draw(candidates, weights, count, rng):
     return drawn
 
 
-def record(moves, analyzer, verdict, crouch_dash=False):
+def record(moves, analyzer, verdict, crouch_dash=None):
     """The inputs for a verdict's move. Raises NotationError if they can't be made."""
     chain = [moves[m] for m in analyzer.chain(verdict.move_id)]
     if any(m["conditions"] for m in chain):
@@ -77,7 +77,7 @@ def build_drills(data, settings, count, rng=random):
     """
     moves = data["moves"]
     analyzer = Analyzer(moves, settings)
-    crouch_dash = data.get("slug") in notation.CROUCH_DASH
+    crouch_dash = notation.CROUCH_DASH.get(data.get("slug"))
     strings, lows, skipped = [], [], []
     for found, verdicts in ((strings, analyzer.strings()), (lows, analyzer.reactable_lows())):
         for verdict in verdicts:
