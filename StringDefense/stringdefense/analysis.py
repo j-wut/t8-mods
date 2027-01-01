@@ -28,8 +28,8 @@ class Settings:
     # publishes an order rather than counts for most moves, so usage is
     # approximated as 1 / position.
     rare_ratio: float = 0.5
-    # A ducked high can only be punished if no mid follow-up lands within this
-    # many frames of it: about 15 to see the whiff and 15 for the punish.
+    # A ducked high can only be punished if no follow-up lands within this many
+    # frames of it: about 15 to see the whiff and 15 for a launcher's startup.
     duck_frames: int = 30
     # Frames the defender must be free before a hit to jab it out.
     interrupt_frames: int = 11
@@ -124,18 +124,15 @@ class Analyzer:
                                         and self._reactable(slow))
 
     def _catches_duck(self, move_id):
-        """True if a follow-up hits the defender before they punish this whiff.
+        """True if a follow-up lands before the defender can punish this whiff.
 
-        Usage doesn't matter: the attacker only has to finish the string. A
-        high or low follow-up can be ducked or blocked low as well, so then
-        the chance to punish moves to that hit.
+        Its level and usage don't matter: a launcher loses to a high as well,
+        and the attacker only has to finish the string.
         """
         own = self.moves[move_id]
         for child in self.children.get(move_id, []):
             arrival = self._arrival(child)
-            if arrival and arrival[0] - (own["startup"] or 0) >= self.settings.duck_frames:
-                continue
-            if "m" in self.moves[child]["levels"] or self._catches_duck(child):
+            if not arrival or arrival[0] - (own["startup"] or 0) < self.settings.duck_frames:
                 return True
         return False
 

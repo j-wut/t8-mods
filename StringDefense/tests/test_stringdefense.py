@@ -146,12 +146,15 @@ class Filter(unittest.TestCase):
         self.assertEqual(answers("1,1,2"), [])
         self.assertEqual(answers("1,1,1"), [("punish", 3)])
         self.assertEqual(answers("1,1"), [])
-        # Without the mid, the whiffs can be punished.
+        # Without the mid, hit 3 can be ducked. Hit 2 still can't: the high
+        # lands 17 frames later and stops the launcher.
         del moves["1,1,1"]
+        self.assertEqual(answers("1,1,2"), [("duck", 3)])
+        # With 30 frames there is time to see the whiff and launch.
+        moves["1,1,2"]["window"] = win(31, 31)
         self.assertEqual(answers("1,1,2"), [("duck", 2)])
-        # A mid at the end of the high follow-up is just as much of a problem.
-        moves["1,1,2,1"] = move("1,1,2", "m", 15, win(15, 15), 90)
-        self.assertEqual(answers("1,1,2"), [])
+        moves["1,1,2"]["window"] = win(30, 30)
+        self.assertEqual(answers("1,1,2"), [("duck", 3)])
 
     def test_slow_mid_is_told_apart_from_faster_follow_ups(self):
         # Law's f,F+2: a 31-frame mid or a 22-frame high that catches steps.
