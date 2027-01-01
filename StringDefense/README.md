@@ -70,7 +70,7 @@ djab.gg has no data on how well a move tracks, so these are marked "tracking not
 
 ## Limits
 
-- **Crouching is as fast as the game allows,** going by [Wavu Wiki](https://wavu.wiki/t/Crouch). Down is held for 6 frames before while-standing moves and generic crouching ones like `FC.1`, and 11 before a character's own full crouch moves like `FC.df+3`. While-standing moves come out of a crouch dash where that is quicker, which takes 2 to 5 frames. For characters with a `d,df,f` dash it depends on the move: Nina has all of them, Lili only `ws4`. `CROUCH_DASH` in `stringdefense/notation.py` lists them. These timings haven't been checked in the game.
+- **Crouching is as fast as the game allows,** going by [Wavu Wiki](https://wavu.wiki/t/Crouch). Down is held for 6 frames before while-standing moves and generic crouching ones like `FC.1`, and 11 before a character's own full crouch moves like `FC.df+3`. While-standing moves come out of a crouch dash where that is known to be quicker: 5 frames for characters with `f,n,d,df`, and 3 for Nina and for Bryan's `ws2` and `ws4`. The button goes with the back after the dash, because a button with its forward is a move of the dash. `CROUCH_DASH` in `stringdefense/notation.py` lists them. These timings haven't been checked in the game.
 - **Playback has not been tested in the game.** The files load in OpenDojo's own decoder, but OpenDojo's notes say each recorded input also carries a checksum of the game's state, and that a wrong one can make playback drift. Generated inputs use OpenDojo's default value because the real one only exists in the game.
 - Input timing uses the earliest cancel point, so strings are not delayed.
 - Stance mix-ups after a string are not considered.

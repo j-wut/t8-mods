@@ -22,24 +22,20 @@ SETUPS = {
 }
 
 # How characters with a crouch dash get while-standing moves out of it, by
-# button. The last direction is pressed together with the button. From the
-# movelists on wavu.wiki, such as https://wavu.wiki/t/Nina_movelist, where ws4
-# is also CD.4 or qcf+4 for some. Buttons that aren't listed do a move of the
-# dash instead, or nothing, so those start from holding down.
-_FNDF = {"*": "f n d df f b"}       # https://wavu.wiki/t/Crouch
+# button, with the last direction pressed together with the button. A button
+# pressed with the dash's f is the dash's own move, so it always goes with the
+# back after it. From https://wavu.wiki/t/Crouch and the characters' movelists
+# there, such as https://wavu.wiki/t/Nina_movelist. Moves that aren't listed
+# start from holding down.
+_FNDF = {"*": "f n d df f b"}
 CROUCH_DASH = {
     "armor-king": _FNDF, "bob": _FNDF, "devil-jin": _FNDF, "heihachi": _FNDF, "hwoarang": _FNDF,
-    "jin": _FNDF, "kazuya": _FNDF, "reina": _FNDF,
-    "king": {"*": "f n d df f"},
+    "jin": _FNDF, "kazuya": _FNDF, "king": _FNDF, "reina": _FNDF,
     "nina": {"*": "d df f b"},
-    "bryan": {"1": "d df f", "2": "d df f b", "3": "d df f", "4": "d df f b"},
-    "dragunov": {"1+2": "d df f"},
-    "feng": {"3": "d df f", "4": "d df f"},
-    "leo": {"3": "d df f", "4": "d df f", "1+2": "d df f"},
-    "lili": {"4": "d df f"},
-    "paul": {"4": "d df f"},
-    "raven": {"3+4": "d df f"},
+    "bryan": {"2": "d df f b", "4": "d df f b"},
 }
+# Everyone whose d,df,f is a crouch dash with moves of its own.
+QUARTER_DASH = {"bryan", "dragunov", "feng", "leo", "lili", "nina", "paul", "raven"}
 
 
 def dash_input(crouch_dash, buttons):

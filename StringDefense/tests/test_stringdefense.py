@@ -376,22 +376,25 @@ class Solve(unittest.TestCase):
         def inputs(who, button):
             dash = notation.CROUCH_DASH.get(who)
             events = notation.string_events([(button, None)], "ws", dash)
-            found = recognise.Recogniser(moves, dash).moves_in(events)
+            found = recognise.Recogniser(moves, who).moves_in(events)
             self.assertEqual([f.move_id for f in found], [f"ws.{button}"])
             press = next(i for i, e in enumerate(events) if e[1] != ".")
             return [e[0] for e in events[1:press + 1]], sum(e[2] for e in events[1:press])
 
         # A crouch dash is quicker than holding down, if it has the move.
         self.assertEqual(inputs("kazuya", "1"), (["f", "n", "d", "df", "f", "b"], 5))
-        self.assertEqual(inputs("king", "1"), (["f", "n", "d", "df", "f"], 4))
+        self.assertEqual(inputs("king", "1"), (["f", "n", "d", "df", "f", "b"], 5))
         self.assertEqual(inputs("nina", "1"), (["d", "df", "f", "b"], 3))
-        self.assertEqual(inputs("bryan", "1"), (["d", "df", "f"], 2))
+        self.assertEqual(inputs("bryan", "1"), (["d", "n"], 6))
         self.assertEqual(inputs("bryan", "2"), (["d", "df", "f", "b"], 3))
         self.assertEqual(inputs("paul", "2"), (["d", "n"], 6))
+        # A button with the f would be the dash's own move.
+        for dash in notation.CROUCH_DASH.values():
+            self.assertTrue(all(motion.endswith(" f b") for motion in dash.values()))
         # Paul's qcf+2 is a move of the dash, not ws2 or f+2.
-        read = recognise.Recogniser(moves, notation.CROUCH_DASH["paul"])
+        read = recognise.Recogniser(moves, "paul")
         self.assertEqual(read.moves_in([("d", ".", 2), ("df", ".", 2), ("f", "2", 3)])[0].move_id, "")
-        read = recognise.Recogniser(moves, notation.CROUCH_DASH["kazuya"])
+        read = recognise.Recogniser(moves, "kazuya")
         self.assertEqual(read.moves_in([("n", ".", 9), ("b", "1", 3)])[0].move_id, "b+1")
         ewgf = notation.string_events([("f,n,d,df+1", None)])
         self.assertEqual(read.moves_in(ewgf)[0].move_id, "CD.1")

@@ -50,8 +50,8 @@ def timeline(events):
 
 
 class Recogniser:
-    def __init__(self, moves, crouch_dash=None):
-        self.moves, self.crouch_dash = moves, crouch_dash
+    def __init__(self, moves, character=""):
+        self.moves, self.character = moves, character
         self.openers, self.children = [], {}
         for move_id, move in moves.items():
             if move["conditions"]:
@@ -149,12 +149,12 @@ class Recogniser:
         while run >= 0 and len(directions) < 6 and press.time - runs[run][2] <= DASH_GAP:
             directions.insert(0, runs[run][0])
             run -= 1
-        motion = notation.dash_input(self.crouch_dash, press.buttons)
+        motion = notation.dash_input(notation.CROUCH_DASH.get(self.character), press.buttons)
         if motion:
-            ends = [motion, motion[:-1] + ["n"]] if motion[-1] == "b" else [motion]
-            if any(directions[-len(end):] == end for end in ends):
+            # Letting go of the stick works as well as back.
+            if any(directions[-len(motion):] == motion[:-1] + [last] for last in ("b", "n")):
                 return "ws"
-        quarter = any(m.startswith("d ") for m in (self.crouch_dash or {}).values())
+        quarter = self.character in notation.QUARTER_DASH
         return "other" if quarter and directions[-3:] == ["d", "df", "f"] else ""
 
     def _matches(self, steps, presses, runs, index, loose):
@@ -164,7 +164,7 @@ class Recogniser:
         direction, buttons, _ = steps[first]
         if press.buttons != buttons:
             return 0
-        if press.direction != direction and not (loose and direction == "n" and press.direction in DOWN | {"b", "f"}):
+        if press.direction != direction and not (loose and direction == "n" and press.direction in DOWN | {"b"}):
             return 0
         # Directions before the button, walking back through the stick.
         run = press.run - 1
