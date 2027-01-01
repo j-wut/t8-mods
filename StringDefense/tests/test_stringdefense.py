@@ -5,13 +5,14 @@ import sys
 import tempfile
 import time
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import generate
-from stringdefense import djab, install, notation, opendojo
+from stringdefense import autoload, djab, install, notation, opendojo
 from stringdefense.analysis import Analyzer, Settings
 from stringdefense.page_data import PageFormatError, route_matches
 
@@ -299,9 +300,46 @@ class CommandLine(unittest.TestCase):
             self.assertEqual(generate.main(args + ["--refresh"], fetch), 0)
             self.assertEqual(calls, ["jack-8", "jack-8"])
             text = Path(tmp, "out", "jack_8_string_defense.drill.txt").read_text()
+            loaded = Path(tmp, "out", "_autosave_jack8.drill.txt")
+            self.assertFalse(loaded.exists())
+            self.assertEqual(generate.main(args + ["--load"], fetch), 0)
+            self.assertIn("character:    jack8\n", loaded.read_text())
         self.assertTrue(text.startswith("# OpenDojo drill\n"))
         self.assertIn("character:    jack8\n", text)
         self.assertIn("recordings:   1\n", text)
+
+
+class Autoload(unittest.TestCase):
+    def test_backs_up_the_old_drill_and_replaces_it(self):
+        now = datetime(2027, 1, 2, 3, 4, 5)
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp, "opendojo")
+            current = folder / "_autosave_law.drill.txt"
+            self.assertEqual(autoload.install(folder, "law", "first", now), (None, True))
+            self.assertEqual(current.read_text(), "first")
+            self.assertTrue((folder / "_autosave_enabled").exists())
+            old = "# OpenDojo drill\r\nname:         [autosave] law\r\n\r\n--- recording 1\r\nname:         mine\r\n"
+            current.write_bytes(old.encode())
+            backup, was_off = autoload.install(folder, "law", "second", now)
+            self.assertFalse(was_off)
+            self.assertEqual(current.read_text(), "second")
+            self.assertEqual(backup.name, "backup_law_20270102_030405.drill.txt")
+            self.assertEqual(backup.read_bytes().decode(),
+                             old.replace("[autosave] law", "Backup law 2027-01-02 03:04:05"))
+            # A second one in the same second doesn't replace the first.
+            again, _ = autoload.install(folder, "law", "third", now)
+            self.assertEqual(again.read_text(), "second")
+            self.assertNotEqual(again, backup)
+            self.assertEqual(len(list(folder.iterdir())), 4)
+
+    def test_keeps_the_old_drill_if_the_backup_fails(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(autoload, "back_up", side_effect=OSError("disk full")):
+            current = Path(tmp, "_autosave_law.drill.txt")
+            current.write_text("mine")
+            with self.assertRaises(OSError):
+                autoload.install(tmp, "law", "new")
+            self.assertEqual(current.read_text(), "mine")
 
 
 class Install(unittest.TestCase):

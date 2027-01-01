@@ -9,12 +9,13 @@ Started without arguments, or by double-clicking StringDefense.exe, it opens a
 window instead.
 """
 import argparse
+import functools
 import json
 import random
 import sys
 from pathlib import Path
 
-from stringdefense import djab, notation, opendojo
+from stringdefense import autoload, djab, notation, opendojo
 from stringdefense.analysis import Analyzer, Settings
 from stringdefense.page_data import PageFormatError
 
@@ -123,13 +124,33 @@ def write_drills(data, groups, out_dir):
         description = "\n".join(["Drawn at random, weighted by djab.gg usage"]
                                 + [describe(v, shares) for _, v in group])
         drill = opendojo.Drill(
-            title, CHARACTER_IDS.get(data["slug"], data["slug"].replace("-", "_")),
+            title, opendojo_id(data["slug"]),
             description, recordings=[r for r, _ in group])
         path = Path(out_dir) / f"{opendojo.slugify(title)}.drill.txt"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(opendojo.encode(drill), encoding="utf-8", newline="\n")
         paths.append(path)
     return paths
+
+
+def opendojo_id(slug):
+    return CHARACTER_IDS.get(slug, slug.replace("-", "_"))
+
+
+def load_next_time(data, path, out, log):
+    """Makes a written drill the one that loads by itself, keeping the old one."""
+    running = autoload.game_running()
+    backup, was_off = autoload.install(out, opendojo_id(data["slug"]), path.read_text(encoding="utf-8"))
+    if backup:
+        log(f"  backed up the drill you had for {data['name']} as {backup.name}")
+    log(f"  {path.name} loads the next time you practice against {data['name']}")
+    if was_off:
+        log("  turned on autosave in OpenDojo's settings, which is what loads it")
+    if running and was_off:
+        log("  TEKKEN 8 is running: restart it so OpenDojo notices")
+    elif running:
+        log(f"  TEKKEN 8 is running: if you are practicing against {data['name']} right now, leaving "
+            "saves your old drill over this one. Load this one from the F12 menu, or generate again after leaving")
 
 
 def load_steppable():
@@ -144,7 +165,7 @@ def to_slug(character):
 
 
 def generate(character, out, count, refresh=False, log=print, cache=HERE / "cache",
-             show_skipped=False, fetch=djab.fetch_page, **options):
+             show_skipped=False, fetch=djab.fetch_page, load=False, **options):
     """Writes one character's drills. Returns False if that wasn't possible."""
     slug = to_slug(character)
     try:
@@ -168,8 +189,11 @@ def generate(character, out, count, refresh=False, log=print, cache=HERE / "cach
         for move_id, reason in skipped:
             log(f"  left out {move_id}: {reason}")
     try:
-        for path in write_drills(data, drills, out):
+        paths = write_drills(data, drills, out)
+        for path in paths:
             log(f"  wrote {path}")
+        if load and paths:
+            load_next_time(data, paths[0], out, log)
     except OSError as err:
         log(f"{character}: couldn't save the drill: {err}")
         return False
@@ -180,13 +204,16 @@ def main(argv=None, fetch=djab.fetch_page):
     argv = sys.argv[1:] if argv is None else argv
     if not argv:
         from stringdefense import gui
-        return gui.run(HERE, generate)
+        return gui.run(HERE, functools.partial(generate, load=True))
     defaults = Settings()
     parser = argparse.ArgumentParser(description="Generate OpenDojo string defense drills.")
     parser.add_argument("characters", nargs="+", help="names as in djab.gg links, e.g. law devil-jin")
     parser.add_argument("--refresh", action="store_true", help="download fresh data instead of using the cache")
     parser.add_argument("--count", type=int, default=8, help="moves per character, 8 per file (default 8)")
     parser.add_argument("--out", default=str(HERE / "drills"), help="output folder")
+    parser.add_argument("--load", action="store_true",
+                        help="make the first drill the one OpenDojo loads by itself, and back up the "
+                             "old one; --out must be the game's opendojo folder")
     parser.add_argument("--cache", default=str(HERE / "cache"), help="cache folder")
     parser.add_argument("--low-frames", type=int, default=defaults.low_frames,
                         help="lows at least this slow count as reactable (default %(default)s)")
@@ -204,7 +231,7 @@ def main(argv=None, fetch=djab.fetch_page):
         if not to_slug(character).replace("-", "").isalnum():
             parser.error(f"not a character name: {character}")
     results = [generate(c, args.out, args.count, args.refresh, cache=args.cache,
-                        show_skipped=args.show_skipped, fetch=fetch,
+                        show_skipped=args.show_skipped, fetch=fetch, load=args.load,
                         low_frames=args.low_frames, rare_ratio=args.rare_ratio,
                         step_frames=args.step_frames)
                for c in args.characters]

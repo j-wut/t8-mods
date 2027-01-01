@@ -4,7 +4,11 @@ Generates [OpenDojo](https://github.com/sirmammingtonham/opendojo) drills for de
 
 ## Use
 
-Double-click `StringDefense.exe`. It finds the TEKKEN 8 folder of a Steam install by itself, or you can pick it with Browse. Choose a character and press Generate, and the drills are saved to OpenDojo's `Polaris\Binaries\Win64\opendojo` folder. A drill of the same name is replaced. Your folder and choices are kept in `settings.json`, and downloaded data in `cache`, both next to the `.exe`.
+Double-click `StringDefense.exe`. It finds the TEKKEN 8 folder of a Steam install by itself, or you can pick it with Browse. Choose a character and press Generate, and the drills are saved to OpenDojo's `Polaris\Binaries\Win64\opendojo` folder. A drill of the same name is replaced.
+
+The new drill also loads by itself the next time you practice against that character (the first one, if you made several). This uses OpenDojo's autosave, so the program turns that setting on. The drill OpenDojo had saved for the character is first copied to `backup_<character>_<time>.drill.txt`, which you can load from OpenDojo's menu. Recordings made while autosave was off exist only in the game, so save those from OpenDojo first. Generate while you are not practicing against that character, because OpenDojo saves the drill in the game over the new one when you leave.
+
+Your folder and choices are kept in `settings.json`, and downloaded data in `cache`, both next to the `.exe`.
 
 From source, `python generate.py` opens the same window. With a character it runs as a command and writes to `drills`, or to the folder given with `--out`:
 
@@ -13,6 +17,7 @@ python generate.py law                  # 8 strings worth drilling, drawn by usa
 python generate.py law devil-jin        # several characters
 python generate.py law --count 24       # more strings, 8 per drill file
 python generate.py law --refresh        # download fresh data first
+python generate.py law --load --out "...\Win64\opendojo"   # load by itself next time
 python generate.py law --show-skipped   # also list what was left out and why
 ```
 

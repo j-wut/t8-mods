@@ -27,6 +27,15 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     assert "b+2,3,4 (" in drill and "low parry hit 2" in drill and "character:    law" in drill
     print("drill written")
 
+    folder = Path(tmp, "opendojo")
+    for _ in range(2):
+        result = subprocess.run([str(exe), "law", "--load", "--out", str(folder)], timeout=120)
+        assert result.returncode == 0
+    names = sorted(p.name.split("_2")[0] for p in folder.iterdir())
+    assert names == ["_autosave_enabled", "_autosave_law.drill.txt", "backup_law",
+                     "law_string_defense.drill.txt"], names
+    print("drill set to load by itself")
+
     # Without arguments the window has to open, not an error box.
     window = subprocess.Popen([str(exe)])
     try:
