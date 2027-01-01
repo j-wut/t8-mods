@@ -146,13 +146,17 @@ class Filter(unittest.TestCase):
 
     def test_slow_mid_is_told_apart_from_faster_follow_ups(self):
         # Law's f,F+2: a 31-frame mid or a 22-frame high that catches steps.
-        def judge(startup):
-            return self.judge({"2": move(None, "m", 14, rank=70),
+        def judge(startup, block=-6):
+            return self.judge({"2": move(None, "m", 14, rank=70, block=block),
                                "2,1+2": move("2", "m", startup, win(16, 33), 52, 4, free=10),
                                "2,1": move("2", "h", 22, win(16, 33), 117, -4, free=1)}, "2,1+2")
 
         self.assertEqual([(a.kind, a.hit) for a in judge(31).answers], [("fuzzy", 2), ("step", 2)])
-        self.assertFalse(judge(24).included)
+        self.assertIn("37 frames", judge(31).answers[0].text)
+        # The frames the previous hit is minus count as time to react.
+        self.assertTrue(judge(24).included)
+        self.assertFalse(judge(23).included)
+        self.assertFalse(judge(24, block=-5).included)
 
     def test_duck_needs_an_escapable_high(self):
         moves = {"1": move(None, "m", 10, rank=1), "1,2": move("1", "h", 12, win(10, 10), 2)}

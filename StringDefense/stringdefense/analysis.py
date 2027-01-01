@@ -15,8 +15,12 @@ KNOWN = {"h", "m", "l"} | EITHER
 @dataclass
 class Settings:
     # A low at least this slow can be blocked on reaction. Snake edges are
-    # around 29. Any other follow-up this slow can be recognised in time too.
+    # around 29.
     low_frames: int = 25
+    # A follow-up can be recognised in time if its startup plus the frames the
+    # previous hit is minus on block reach this. Law's f,F+2,f+1+2 has 31 + 6
+    # and can be reacted to, 1,1,1 has 20 + 8 and can't.
+    react_frames: int = 30
     # A mid and a low whose earliest and latest arrival never come closer than
     # this can be blocked by timing alone (a fuzzy guard).
     fuzzy_margin: int = 4
@@ -100,8 +104,14 @@ class Analyzer:
         gap = max(first[0] - second[1], second[0] - first[1])
         return gap >= self.settings.fuzzy_margin
 
+    def _reaction_time(self, move_id):
+        """Frames to react to a follow-up after blocking the hit before it."""
+        move = self.moves[move_id]
+        previous = self.moves[move["parent"]]
+        return (move["startup"] or 0) - (previous["block"] or 0)
+
     def _reactable(self, move_id):
-        return (self.moves[move_id]["startup"] or 0) >= self.settings.low_frames
+        return self._reaction_time(move_id) >= self.settings.react_frames
 
     def _catches_duck(self, move_id):
         """True if a follow-up hits the defender before they punish this whiff.
@@ -236,7 +246,7 @@ class Analyzer:
             if self.moves[current]["levels"][0] == "m" and self._reactable(current) \
                     and any(self.moves[o]["levels"][0] in ("h", "l") for o in options):
                 answers.append(Answer("fuzzy", hit, f"fuzzy guard hit {hit} "
-                                      f"({self.moves[current]['startup']} frames, slow enough to react to)"))
+                                      f"({self._reaction_time(current)} frames to react)"))
             if not pairs and self.moves[current]["levels"][0] == "l" and len(options) > 1 and not answer:
                 answers.append(Answer("fuzzy", hit, f"fuzzy guard hit {hit} (the low has its own timing)"))
 
