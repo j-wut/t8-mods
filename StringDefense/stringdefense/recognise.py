@@ -111,6 +111,7 @@ class Recogniser:
             crouched += min(end, before) - start
         if dash == "ws":
             situations = ["ws"]
+            press.direction = "n"
         elif crouched >= notation.HALF_CROUCH:
             situations.insert(0, "FC")
         elif dash:
@@ -164,9 +165,15 @@ class Recogniser:
         while run >= 0 and len(directions) < 6 and press.time - runs[run][2] <= DASH_GAP:
             directions.insert(0, runs[run][0])
             run -= 1
-        motion = notation.dash_input(notation.CROUCH_DASH.get(self.character), press.buttons)
-        if motion and directions[-len(motion):] in (motion, motion[:-1] + ["b"]):
-            return "ws"
+        dashes = notation.CROUCH_DASH.get(self.character)
+        motion = notation.dash_input(dashes, press.buttons)
+        if motion:
+            quarter = self.character in notation.QUARTER_DASH
+            if directions[-len(motion):] in [motion] + quarter * [motion[:-1] + ["b"]]:
+                return "ws"
+            # Holding the dash's f is fine for a button it has no move for.
+            if quarter and motion[-1] == "n" and press.buttons in dashes and directions[-3:] == motion[:-1]:
+                return "ws"
         if self.character in notation.SHORT_DASH and directions[-3:] == ["d", "df", "n"]:
             return "ws"
         if self.character in notation.WAVE_DASH and directions[-5:] == ["f", "n", "d", "df", "b"]:

@@ -370,7 +370,7 @@ class Solve(unittest.TestCase):
         events = notation.string_events([("1", None)], "ws")
         self.assertEqual(events[1:3], [("d", ".", 6), ("n", "1", 2)])
         moves = {name: move(None, "m", 12, situation=where, inputs=[text]) for name, where, text in (
-            ("ws.1", "ws", "1"), ("ws.2", "ws", "2"), ("ws.4", "ws", "4"),
+            ("ws.1", "ws", "1"), ("ws.2", "ws", "2"), ("ws.4", "ws", "4"), ("ws.3+4", "ws", "3+4"),
             ("b+1", "standing", "b+1"), ("f+1", "standing", "f+1"),
             ("f+2", "standing", "f+2"), ("CD.1", "standing", "f,n,d,df+1"))}
 
@@ -383,10 +383,18 @@ class Solve(unittest.TestCase):
             return [e[0] for e in events[1:press + 1]], sum(e[2] for e in events[1:press])
 
         # A crouch dash is used where it is known to be quicker than holding down.
-        for who in ("kazuya", "king", "paul"):
+        for who in ("kazuya", "armor-king", "heihachi", "paul", "bob", "jin", "devil-jin"):
             self.assertEqual(inputs(who, "2"), (["d", "n"], 6))
+        # Letting go in the dash works for buttons without a move of the dash.
+        for who in ("hwoarang", "king"):
+            self.assertEqual(inputs(who, "2"), (["f", "n", "d", "df", "n"], 4))
+        for who in ("armor-king", "heihachi", "kazuya", "bob", "jin"):
+            self.assertEqual(inputs(who, "3+4"), (["f", "n", "d", "df", "n"], 4))
+        for who in ("feng", "leo", "lili", "paul"):
+            self.assertEqual(inputs(who, "4"), (["d", "df", "f", "n"], 3))
         self.assertEqual(inputs("nina", "1"), (["d", "df", "f", "n"], 3))
-        self.assertEqual(inputs("bryan", "1"), (["d", "n"], 6))
+        self.assertEqual(inputs("bryan", "1"), (["d", "df", "f", "n"], 3))
+        self.assertEqual(inputs("raven", "4"), (["d", "n"], 6))
         self.assertEqual(inputs("bryan", "2"), (["d", "df", "f", "b"], 3))
         self.assertEqual(inputs("reina", "4"), (["df", "n", "n"], 3))
         reina = notation.string_events([("2", None)], "ws", notation.CROUCH_DASH["reina"])
@@ -409,6 +417,8 @@ class Solve(unittest.TestCase):
         self.assertEqual(read_as("kazuya", reina), "")
         self.assertEqual(len(recognise.Recogniser(moves, "reina").moves_in([("df", "3", 2)])), 1)
         self.assertEqual(read_as("feng", [("d", ".", 2), ("df", ".", 2), ("n", "1", 2)]), "ws.1")
+        # With the f held, the dash's own move comes first if it has one.
+        self.assertEqual(read_as("leo", [("d", ".", 2), ("df", ".", 2), ("f", "4", 3)]), "ws.4")
         # Paul's qcf+2 is a move of the dash, not ws2 or f+2.
         read = recognise.Recogniser(moves, "paul")
         self.assertEqual(read.moves_in([("d", ".", 2), ("df", ".", 2), ("f", "2", 3)])[0].move_id, "")
