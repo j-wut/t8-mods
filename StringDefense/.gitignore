@@ -1,0 +1,7 @@
+cache/
+drills/
+__pycache__/
+build/
+dist/
+*.spec
+settings.json

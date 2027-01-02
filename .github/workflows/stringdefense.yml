@@ -1,0 +1,29 @@
+name: StringDefense
+
+on:
+  push:
+    paths: ["StringDefense/**", ".github/workflows/stringdefense.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-exe:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: StringDefense
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python tests/test_stringdefense.py
+      - run: pip install pyinstaller==6.16.0
+      - run: pyinstaller --onefile --windowed --name StringDefense --add-data "steppable.json;." generate.py
+      - run: python tests/check_exe.py dist/StringDefense.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StringDefense
+          path: StringDefense/dist/StringDefense.exe
