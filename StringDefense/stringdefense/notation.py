@@ -27,11 +27,11 @@ SETUPS = {
 # pulled back first. Only inputs a source spells out are here, the rest hold down:
 #   nina    "any direction except f", https://wavu.wiki/t/Nina_movelist
 #   bryan   ws2 and ws4 with b+2 and b+4, https://wavu.wiki/t/Bryan_movelist
-#   reina   f,n,d,df,n,4, https://wavu.wiki/t/Reina_strategy
+#   reina   df+3 enters the dash at once, https://wavu.wiki/t/Reina_strategy
 CROUCH_DASH = {
     "nina": {"*": "d df f n"},
     "bryan": {"2": "d df f b", "4": "d df f b"},
-    "reina": {"4": "f n d df n"},
+    "reina": {"*": "df+3 n n"},
 }
 # Everyone whose d,df,f is a crouch dash with moves of its own.
 QUARTER_DASH = {"bryan", "dragunov", "feng", "leo", "lili", "nina", "paul", "raven"}
@@ -41,7 +41,9 @@ QUARTER_DASH = {"bryan", "dragunov", "feng", "leo", "lili", "nina", "paul", "rav
 # https://rentry.co/T7tech.
 WAVE_DASH = {"armor-king", "bob", "devil-jin", "heihachi", "hwoarang", "jin", "kazuya", "king", "reina"}
 # Those known to get while-standing moves by letting go at d,df.
-SHORT_DASH = {"dragunov", "feng"}
+SHORT_DASH = {"dragunov", "feng", "reina"}
+# Moves that only enter the crouch dash.
+BUTTON_DASH = {"reina": "df+3"}
 
 
 def dash_input(crouch_dash, buttons):
@@ -96,7 +98,8 @@ def string_events(steps, situation="standing", crouch_dash=None):
     if situation == "ws" and direction == "n":
         dash = dash_input(crouch_dash, buttons)
         if dash:
-            setup = [(d, ".", 1) for d in dash[:-1]]
+            setup = [(d, button or ".", TAP if button else 1)
+                     for d, _, button in (step.partition("+") for step in dash[:-1])]
     if situation == "FC":
         # A move that starts with plain down needs it pressed anew.
         setup = [("db" if direction == "d" else "d", ".", crouch_frames(direction, buttons))]

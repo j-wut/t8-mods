@@ -20,6 +20,7 @@ class Press:
     direction: str
     buttons: str
     run: int            # which direction run it is in
+    dashed: bool = False    # came out of a crouch dash entered with a button
 
 
 @dataclass
@@ -70,6 +71,8 @@ class Recogniser:
     def moves_in(self, events):
         """What the recording does, as the last move of each string."""
         presses, runs = timeline(events)
+        if self.character in notation.BUTTON_DASH:
+            self._drop_dash_presses(presses, runs)
         found, index = [], 0
         while index < len(presses):
             opener, used = self._opener(presses, runs, index)
@@ -143,8 +146,20 @@ class Recogniser:
                     break       # only crouching lets a plain button ignore the direction
         return None, 0
 
+    def _drop_dash_presses(self, presses, runs):
+        """Takes out presses that only enter the dash, so they aren't read as a move."""
+        entry = notation.BUTTON_DASH[self.character]
+        for index in range(len(presses) - 1, 0, -1):
+            dash, press = presses[index - 1], presses[index]
+            if (f"{dash.direction}+{dash.buttons}" == entry and press.direction == "n"
+                    and press.run == dash.run + 1 and press.time - runs[dash.run][2] <= DASH_GAP):
+                press.dashed = True
+                del presses[index - 1]
+
     def _dash(self, runs, press):
         """The crouch dash right before a press: "ws" or "other" for its move."""
+        if press.dashed:
+            return "ws"
         directions, run = [], press.run
         while run >= 0 and len(directions) < 6 and press.time - runs[run][2] <= DASH_GAP:
             directions.insert(0, runs[run][0])

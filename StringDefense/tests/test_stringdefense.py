@@ -379,7 +379,7 @@ class Solve(unittest.TestCase):
             events = notation.string_events([(button, None)], "ws", dash)
             found = recognise.Recogniser(moves, who).moves_in(events)
             self.assertEqual([f.move_id for f in found], [f"ws.{button}"])
-            press = next(i for i, e in enumerate(events) if e[1] != ".")
+            press = max(i for i, e in enumerate(events) if e[1] != ".")
             return [e[0] for e in events[1:press + 1]], sum(e[2] for e in events[1:press])
 
         # A crouch dash is used where it is known to be quicker than holding down.
@@ -388,7 +388,9 @@ class Solve(unittest.TestCase):
         self.assertEqual(inputs("nina", "1"), (["d", "df", "f", "n"], 3))
         self.assertEqual(inputs("bryan", "1"), (["d", "n"], 6))
         self.assertEqual(inputs("bryan", "2"), (["d", "df", "f", "b"], 3))
-        self.assertEqual(inputs("reina", "4"), (["f", "n", "d", "df", "n"], 4))
+        self.assertEqual(inputs("reina", "4"), (["df", "n", "n"], 3))
+        reina = notation.string_events([("2", None)], "ws", notation.CROUCH_DASH["reina"])
+        self.assertEqual(reina[1:4], [("df", "3", 2), ("n", ".", 1), ("n", "2", 2)])
         # A button with the f would be the dash's own move.
         for dash in notation.CROUCH_DASH.values():
             self.assertFalse(any(motion.endswith("f") for motion in dash.values()))
@@ -402,6 +404,10 @@ class Solve(unittest.TestCase):
 
         self.assertEqual(read_as("kazuya", cancel(7)), "ws.2")
         self.assertNotEqual(read_as("kazuya", cancel(2)), "ws.2")
+        self.assertEqual(read_as("reina", [(d, ".", 1) for d in ("f", "n", "d", "df")] + [("n", "4", 2)]), "ws.4")
+        # Somebody else's df+3 is a move, and so is one with nothing after it.
+        self.assertEqual(read_as("kazuya", reina), "")
+        self.assertEqual(len(recognise.Recogniser(moves, "reina").moves_in([("df", "3", 2)])), 1)
         self.assertEqual(read_as("feng", [("d", ".", 2), ("df", ".", 2), ("n", "1", 2)]), "ws.1")
         # Paul's qcf+2 is a move of the dash, not ws2 or f+2.
         read = recognise.Recogniser(moves, "paul")
