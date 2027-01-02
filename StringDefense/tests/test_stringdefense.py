@@ -397,8 +397,10 @@ class Solve(unittest.TestCase):
         self.assertEqual(inputs("raven", "4"), (["d", "n"], 6))
         self.assertEqual(inputs("bryan", "2"), (["d", "df", "f", "b"], 3))
         self.assertEqual(inputs("reina", "4"), (["df", "n", "n"], 3))
-        reina = notation.string_events([("2", None)], "ws", notation.CROUCH_DASH["reina"])
-        self.assertEqual(reina[1:4], [("df", "3", 2), ("n", ".", 1), ("n", "2", 2)])
+        self.assertEqual(inputs("reina", "1"), (["d", "n"], 6))
+        self.assertEqual(inputs("reina", "2"), (["d", "n"], 6))
+        reina = notation.string_events([("4", None)], "ws", notation.CROUCH_DASH["reina"])
+        self.assertEqual(reina[1:4], [("df", "3", 2), ("n", ".", 1), ("n", "4", 2)])
         # A button with the f would be the dash's own move.
         for dash in notation.CROUCH_DASH.values():
             self.assertFalse(any(motion.endswith("f") for motion in dash.values()))
@@ -413,6 +415,9 @@ class Solve(unittest.TestCase):
         self.assertEqual(read_as("kazuya", cancel(7)), "ws.2")
         self.assertNotEqual(read_as("kazuya", cancel(2)), "ws.2")
         self.assertEqual(read_as("reina", [(d, ".", 1) for d in ("f", "n", "d", "df")] + [("n", "4", 2)]), "ws.4")
+        # Her 1 and 2 are moves of the dash.
+        self.assertEqual(read_as("reina", [("df", "3", 2), ("n", ".", 1), ("n", "2", 2)]), "")
+        self.assertEqual(read_as("reina", [(d, ".", 1) for d in ("f", "n", "d", "df")] + [("n", "1", 2)]), "")
         # Somebody else's df+3 is a move, and so is one with nothing after it.
         self.assertEqual(read_as("kazuya", reina), "")
         self.assertEqual(len(recognise.Recogniser(moves, "reina").moves_in([("df", "3", 2)])), 1)

@@ -26,7 +26,7 @@ SETUPS = {
 # of the stick in the dash gives the while-standing move of any button that the
 # dash has no move of its own for. The other buttons hold down. The buttons are
 # from each character's movelist, such as https://wavu.wiki/t/Leo_movelist.
-_WAVE, _QUARTER = "f n d df n", "d df f n"
+_WAVE, _QUARTER, _REINA = "f n d df n", "d df f n", "df+3 n n"
 CROUCH_DASH = {
     "armor-king": {"3+4": _WAVE},
     "bob": {"3+4": _WAVE},
@@ -45,8 +45,8 @@ CROUCH_DASH = {
     "bryan": {"1": _QUARTER, "3": _QUARTER, "3+4": _QUARTER, "2": "d df f b", "4": "d df f b"},
     # Any direction except f, https://wavu.wiki/t/Nina_movelist
     "nina": {"*": _QUARTER},
-    # df+3 enters the dash at once, https://wavu.wiki/t/Reina_strategy
-    "reina": {"*": "df+3 n n"},
+    # df+3 enters the dash at once, but 1 and 2 are always the dash's, https://wavu.wiki/t/Reina_strategy
+    "reina": {"3": _REINA, "4": _REINA, "1+2": _REINA, "3+4": _REINA},
 }
 # Everyone whose d,df,f is a crouch dash with moves of its own.
 QUARTER_DASH = {"bryan", "dragunov", "feng", "leo", "lili", "nina", "paul", "raven"}
@@ -54,7 +54,7 @@ QUARTER_DASH = {"bryan", "dragunov", "feng", "leo", "lili", "nina", "paul", "rav
 # leads to while-standing moves later on, https://wavu.wiki/t/Kazuya_movelist.
 WAVE_DASH = {"armor-king", "bob", "devil-jin", "heihachi", "hwoarang", "jin", "kazuya", "king", "reina"}
 # Those known to get while-standing moves by letting go at d,df.
-SHORT_DASH = {"dragunov", "feng", "reina"}
+SHORT_DASH = {"dragunov", "feng"}
 # Moves that only enter the crouch dash.
 BUTTON_DASH = {"reina": "df+3"}
 

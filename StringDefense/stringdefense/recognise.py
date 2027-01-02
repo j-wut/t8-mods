@@ -159,14 +159,16 @@ class Recogniser:
 
     def _dash(self, runs, press):
         """The crouch dash right before a press: "ws" or "other" for its move."""
+        dashes = notation.CROUCH_DASH.get(self.character)
+        motion = notation.dash_input(dashes, press.buttons)
         if press.dashed:
-            return "ws"
+            return "ws" if motion else "other"
         directions, run = [], press.run
         while run >= 0 and len(directions) < 6 and press.time - runs[run][2] <= DASH_GAP:
             directions.insert(0, runs[run][0])
             run -= 1
-        dashes = notation.CROUCH_DASH.get(self.character)
-        motion = notation.dash_input(dashes, press.buttons)
+        if self.character in notation.BUTTON_DASH and directions[-5:] == ["f", "n", "d", "df", "n"]:
+            return "ws" if motion else "other"
         if motion:
             quarter = self.character in notation.QUARTER_DASH
             if directions[-len(motion):] in [motion] + quarter * [motion[:-1] + ["b"]]:
